@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 /**
@@ -66,6 +67,13 @@ class SecurityHardeningIntegrationTest {
     fun `API docs require authentication unless made public`() {
         mockMvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized)
         mockMvc.perform(get("/swagger-ui.html")).andExpect(status().isUnauthorized)
+    }
+
+    @Test
+    fun `API docs are generated for an admin`() {
+        mockMvc.perform(get("/v3/api-docs").header("Authorization", bearer(admin, Role.USER, Role.ADMIN)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.paths['/api/v1/admin/roles']").exists())
     }
 
     @Test

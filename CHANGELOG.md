@@ -1,15 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.1.9 — 2026-12-06
 
-Dependency update to Spring Boot 4.1.2 and Kotlin 2.4, push to Firebase Installation IDs, and
+Dependency update to Spring Boot 4.2.0 and Kotlin 2.4, roles managed at runtime, push to Firebase Installation IDs, and
 the Telegram Gateway as a phone OTP channel with a configurable channel order, signed delivery
 reports and an optional fallback for undelivered codes.
-Adds migrations `V18__device_token_target_type.sql` and `V19__verification_gateway_request.sql`. No breaking changes for applications that
-only configure the starter; see **Changed** if you call the notification classes yourself.
+Adds migrations `V18__device_token_target_type.sql`, `V19__verification_gateway_request.sql` and `V20__roles.sql`. No breaking changes for applications that
+only configure the starter; see **Changed** if you call the notification classes or `Role` yourself.
 
 ### Added
 
+- **Roles managed at runtime.** Roles live in the new `roles` table (`V20__roles.sql`), managed by
+  admins through `GET/POST /api/v1/admin/roles`, `PATCH/DELETE /api/v1/admin/roles/{name}` or in
+  code through `RoleService`. `USER` and `ADMIN` always exist and cannot be deleted; a role a user
+  still holds cannot be deleted either (409, and a foreign key from `user_roles.role` enforces it
+  in the database). Assigning a role that does not exist answers 400. Roles travel in the access
+  token as `ROLE_<name>`, so `hasRole('MANAGER')` works; the starter grants custom roles nothing
+  else. The migration creates a row for every role already found in `user_roles`. Creating and
+  deleting roles is recorded in `admin_audit_log`.
 - **Push to Firebase Installation IDs (FIDs).** firebase-admin 9.12 deprecates addressing a device
   by its FCM registration token in favour of its FID. The two are different values, so
   `POST /api/v1/notifications/tokens` takes an optional `tokenType`: `TOKEN` (default, as
@@ -61,6 +69,13 @@ only configure the starter; see **Changed** if you call the notification classes
 
 ### Changed
 
+- **`Role` is a class, not an enum.** An enum compiled into the starter could not be extended.
+  `Role.USER`, `Role.ADMIN`, `role.name` and `Role.ADMIN in user.roles` compile as before; use
+  `Role.of("MANAGER")` instead of `Role.valueOf`, and `Role.BUILT_IN` instead of `Role.entries`.
+  `when` over a `Role` needs an `else` branch. JSON and the database keep the role's name.
+- `UserRepository.countAdmins()` / `lockAdmins()` are now `countWithRole(role)` /
+  `lockWithRole(role)`. `UserService` and `AdminUserService` constructors take a `RoleService`
+  as their last argument.
 - When every phone OTP channel fails, `OtpDeliveryService` throws `OtpDeliveryException` instead
   of the SMS provider's own exception, so the provider's text (code, full number) reaches neither
   the log nor the response. An `IllegalStateException` from an SMS provider used to answer 409;
@@ -85,14 +100,17 @@ only configure the starter; see **Changed** if you call the notification classes
 
 ### Dependencies
 
-- Spring Boot 4.1.1 → 4.1.2 (Spring Framework 7.0.10, Spring Security 7.1.2, Hibernate
-  7.4.13). Boot now manages Tomcat 11.0.27 and Jackson 3.1.7 / 2.21.7, so the
+- Spring Boot 4.1.1 → 4.2.0 (Spring Framework 7.1.0, Spring Security 7.2.0, Hibernate
+  7.4.15, Jackson 3.1.8, Flyway 12.11.0). Boot now manages Tomcat 11.0.27 and Jackson 3.1.7 / 2.21.7, so the
   `tomcat.version`, `jackson-bom.version` and `jackson-2-bom.version` overrides are gone.
 - Kotlin 2.3.21 → 2.4.21; the `-Xannotation-default-target=param-property` flag is dropped, as
   it is the default from 2.4.
 - firebase-admin 9.4.3 → 9.12.0, google-api-client 2.9.0 → 2.9.2, libraries-bom 26.88.1 →
-  26.93.0, springdoc-openapi 3.0.2 → 3.2.0, twilio 11.3.3 → 13.2.0, libphonenumber 8.13.52 →
+  26.93.0, springdoc-openapi 3.0.2 → 3.2.1, twilio 11.3.3 → 13.2.0, libphonenumber 8.13.52 →
   9.0.43, jsoup 1.23.2 → 1.24.1, greenmail 2.1.3 → 2.1.15.
+- Transitive guava 33.6.0 → 33.8.0-jre (GHSA-xxph-c9ww-hj94, via google-api-client) and org.json
+  20240303 → 20260814 (GHSA-ghc9-756g-vrcv, via twilio) are pinned in `dependencyManagement`;
+  opentelemetry-api 1.68.0 (GHSA-ccrj-gw8r-854m) now comes from Spring Boot 4.2.
 - Release plugins: maven-source-plugin 3.4.0, maven-jar-plugin 3.5.1, maven-gpg-plugin 3.2.8,
   central-publishing-maven-plugin 0.12.0.
 

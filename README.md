@@ -2,11 +2,11 @@
 
 Ready-to-use Spring Boot starter for JWT authentication with multi-provider login (Google, Apple, email+password, email OTP, phone OTP), push notifications (Firebase), and email (SMTP/IMAP).
 
-**Stack:** Spring Boot 4.1.2 / Kotlin 2.4.21 / Java 25 / PostgreSQL 18 / Flyway / Firebase Admin SDK
+**Stack:** Spring Boot 4.2.0 / Kotlin 2.4.21 / Java 25 / PostgreSQL 18 / Flyway / Firebase Admin SDK
 
 ---
 
-Current release: **`0.1.8`**. **Do not use `0.1.0`** — cookie authentication is dead in it
+Current release: **`0.1.9`**. **Do not use `0.1.0`** — cookie authentication is dead in it
 (`Set-Cookie` is never sent, silently); see [CHANGELOG.md](CHANGELOG.md).
 
 Upgrading from `0.0.x`? The `0.1.x` line carries five breaking changes and three new migrations —
@@ -14,7 +14,7 @@ Upgrading from `0.0.x`? The `0.1.x` line carries five breaking changes and three
 
 **0.1.4 and earlier ship `application-dev.yaml` inside the jar**, with fixed `123456` login codes:
 an application running with the `dev` profile and no `application-dev.yaml` of its own accepts them.
-Upgrade to `0.1.8`.
+Upgrade to `0.1.9`.
 
 **0.1.7 and earlier never send one-time-code emails through the built-in SMTP or external mail
 service**: the request answers 200 and no email leaves, with nothing in the log. Fixed in `0.1.8`.
@@ -37,11 +37,11 @@ The starter is published to **Maven Central** — no extra repository or credent
 <dependency>
   <groupId>kz.innlab</groupId>
   <artifactId>auth-spring-boot-starter</artifactId>
-  <version>0.1.8</version>
+  <version>0.1.9</version>
 </dependency>
 ```
 
-Gradle: `implementation("kz.innlab:auth-spring-boot-starter:0.1.8")`.
+Gradle: `implementation("kz.innlab:auth-spring-boot-starter:0.1.9")`.
 
 ### Alternative: Build from Source
 
@@ -51,7 +51,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-This installs `kz.innlab:auth-spring-boot-starter:0.1.8` into `~/.m2/repository`.
+This installs `kz.innlab:auth-spring-boot-starter:0.1.9` into `~/.m2/repository`.
 
 ### 2. Configure `application.yaml`
 
@@ -232,6 +232,10 @@ Push sends accept only tokens registered to the caller; `body` up to 2,000 chara
 | `PATCH /admin/users/{id}/profile` | Name (≤ 255) and picture (http(s) URL) |
 | `PATCH /admin/users/{id}/roles` | Change roles; revokes sessions; refuses to remove the last admin or self-demotion ⏱ |
 | `DELETE /admin/users/{id}` | Delete; refuses the last admin and self-delete ⏱ |
+| `GET /admin/roles` | List roles with `builtIn` and `userCount`; `USER`, `ADMIN` first |
+| `POST /admin/roles` | Create a role `{"name": "MANAGER", "description": "..."}`; 409 if it exists |
+| `PATCH /admin/roles/{name}` | Change a role's description |
+| `DELETE /admin/roles/{name}` | Delete a role; 409 for `USER`/`ADMIN` or a role still assigned |
 | `POST /admin/topics`, `DELETE /admin/topics/{name}` | Manage push topics |
 
 ⏱ Needs a recent login: the token's `auth_time` within `app.auth.security.admin-fresh-login-seconds`
@@ -270,6 +274,31 @@ For full control, register your own `@Bean OpenAPI` — the starter uses `@Condi
 ---
 
 ## Customization
+
+### Custom Roles
+
+Roles live in the `auth.roles` table. `USER` and `ADMIN` always exist and cannot be deleted; any
+other role an admin creates at runtime:
+
+```http
+POST /api/v1/admin/roles
+{"name": "MANAGER", "description": "Runs the shop"}
+```
+
+or in code: `roleService.create(adminId = null, name = "MANAGER", description = null)`.
+Names are `A-Z`, `0-9` and `_`, starting with a letter, at most 50 characters.
+
+Assign it with `PATCH /api/v1/admin/users/{id}/roles` (`{"roles": ["USER", "MANAGER"]}`) or
+`adminUserService.updateRoles(adminId, userId, setOf(Role.USER, Role.of("MANAGER")))`. A role that
+does not exist answers 400. A role still assigned to a user cannot be deleted (409): take it away
+from them first. The role reaches the access token after the user signs in again (a role change
+revokes their sessions). Protect your endpoints with it:
+
+```kotlin
+@PreAuthorize("hasRole('MANAGER')")
+@GetMapping("/api/reports")
+fun reports(): List<Report> = ...
+```
 
 ### Plugging in Real SMS/Email Providers
 
@@ -593,7 +622,8 @@ in the `auth` schema:
 users                    — id, email, name, picture, password_hash, phone, email_verified, telegram ids, version
 user_providers           — user_id, provider (GOOGLE|APPLE|LOCAL|TELEGRAM)
 user_provider_ids        — user_id, provider, provider_id (unique per provider)
-user_roles               — user_id, role (USER|ADMIN)
+roles                    — id, name (unique), description, version; USER and ADMIN always present
+user_roles               — user_id, role (FK to roles.name)
 user_required_actions    — user_id, action (VERIFY_EMAIL|UPDATE_PASSWORD|VERIFY_PHONE)
 refresh_tokens           — id, user_id, token_hash, expires_at, revoked, used_at, authenticated_at
 verification_codes       — id, user_id, identifier, purpose, code_hash, expires_at, attempts
@@ -683,7 +713,7 @@ Production profiles are `prod` and `production` by default (`app.security.produc
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
     </parent>
 
     <groupId>com.example</groupId>
@@ -699,7 +729,7 @@ Production profiles are `prod` and `production` by default (`app.security.produc
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>auth-spring-boot-starter</artifactId>
-            <version>0.1.8</version>
+            <version>0.1.9</version>
         </dependency>
     </dependencies>
 
