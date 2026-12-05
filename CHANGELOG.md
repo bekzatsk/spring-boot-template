@@ -108,6 +108,9 @@ only configure the starter; see **Changed** if you call the notification classes
 - firebase-admin 9.4.3 → 9.12.0, google-api-client 2.9.0 → 2.9.2, libraries-bom 26.88.1 →
   26.93.0, springdoc-openapi 3.0.2 → 3.2.1, twilio 11.3.3 → 13.2.0, libphonenumber 8.13.52 →
   9.0.43, jsoup 1.23.2 → 1.24.1, greenmail 2.1.3 → 2.1.15.
+- Transitive guava 33.6.0 → 33.8.0-jre (GHSA-xxph-c9ww-hj94, via google-api-client) and org.json
+  20240303 → 20260814 (GHSA-ghc9-756g-vrcv, via twilio) are pinned in `dependencyManagement`;
+  opentelemetry-api 1.68.0 (GHSA-ccrj-gw8r-854m) now comes from Spring Boot 4.2.
 - Release plugins: maven-source-plugin 3.4.0, maven-jar-plugin 3.5.1, maven-gpg-plugin 3.2.8,
   central-publishing-maven-plugin 0.12.0.
 
