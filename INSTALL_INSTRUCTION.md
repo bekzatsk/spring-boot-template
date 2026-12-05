@@ -8,7 +8,7 @@
 > effect in that release, whatever you set it through (yaml, env, `SPRING_APPLICATION_JSON`).
 >
 > 0.1.0 stays on Maven Central because Central is immutable; treat it as withdrawn. Version 0.1.1
-> fixed cookie authentication; current **0.1.9** contains that fix plus Spring Boot 4.1.2,
+> fixed cookie authentication; current **0.1.9** contains that fix plus Spring Boot 4.2.0,
 > Java 25, Kotlin 2.4.21 and configurable email/phone OTP. 0.1.4–0.1.6 are security releases
 > with breaking changes and migrations V14–V16; read their CHANGELOG.md entries before upgrading.
 > **0.1.4 and earlier carry `application-dev.yaml` (fixed `123456` codes) inside the jar** — use 0.1.9.
@@ -140,7 +140,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
     <groupId>kz.innlab</groupId>

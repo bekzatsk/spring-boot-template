@@ -2,7 +2,7 @@
 
 ## 0.1.9 — 2026-12-06
 
-Dependency update to Spring Boot 4.1.2 and Kotlin 2.4, push to Firebase Installation IDs, and
+Dependency update to Spring Boot 4.2.0 and Kotlin 2.4, roles managed at runtime, push to Firebase Installation IDs, and
 the Telegram Gateway as a phone OTP channel with a configurable channel order, signed delivery
 reports and an optional fallback for undelivered codes.
 Adds migrations `V18__device_token_target_type.sql`, `V19__verification_gateway_request.sql` and `V20__roles.sql`. No breaking changes for applications that
@@ -100,13 +100,13 @@ only configure the starter; see **Changed** if you call the notification classes
 
 ### Dependencies
 
-- Spring Boot 4.1.1 → 4.1.2 (Spring Framework 7.0.10, Spring Security 7.1.2, Hibernate
-  7.4.13). Boot now manages Tomcat 11.0.27 and Jackson 3.1.7 / 2.21.7, so the
+- Spring Boot 4.1.1 → 4.2.0 (Spring Framework 7.1.0, Spring Security 7.2.0, Hibernate
+  7.4.15, Jackson 3.1.8, Flyway 12.11.0). Boot now manages Tomcat 11.0.27 and Jackson 3.1.7 / 2.21.7, so the
   `tomcat.version`, `jackson-bom.version` and `jackson-2-bom.version` overrides are gone.
 - Kotlin 2.3.21 → 2.4.21; the `-Xannotation-default-target=param-property` flag is dropped, as
   it is the default from 2.4.
 - firebase-admin 9.4.3 → 9.12.0, google-api-client 2.9.0 → 2.9.2, libraries-bom 26.88.1 →
-  26.93.0, springdoc-openapi 3.0.2 → 3.2.0, twilio 11.3.3 → 13.2.0, libphonenumber 8.13.52 →
+  26.93.0, springdoc-openapi 3.0.2 → 3.2.1, twilio 11.3.3 → 13.2.0, libphonenumber 8.13.52 →
   9.0.43, jsoup 1.23.2 → 1.24.1, greenmail 2.1.3 → 2.1.15.
 - Release plugins: maven-source-plugin 3.4.0, maven-jar-plugin 3.5.1, maven-gpg-plugin 3.2.8,
   central-publishing-maven-plugin 0.12.0.
