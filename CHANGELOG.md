@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9 — 2026-12-06
 
 Dependency update to Spring Boot 4.1.2 and Kotlin 2.4, push to Firebase Installation IDs, and
 the Telegram Gateway as a phone OTP channel with a configurable channel order, signed delivery
