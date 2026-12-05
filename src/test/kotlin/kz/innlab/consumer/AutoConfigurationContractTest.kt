@@ -57,6 +57,8 @@ import kz.innlab.starter.user.controller.AdminUserController
 import kz.innlab.starter.user.controller.UserController
 import kz.innlab.starter.user.repository.UserRepository
 import kz.innlab.starter.user.service.AdminUserService
+import kz.innlab.starter.user.service.RoleService
+import kz.innlab.starter.user.controller.AdminRoleController
 import kz.innlab.starter.user.service.UserService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -108,6 +110,8 @@ class AutoConfigurationContractTest {
         TopicAdminController::class,
         // user
         AdminUserService::class,
+        RoleService::class,
+        AdminRoleController::class,
         UserService::class,
         AdminUserController::class,
         UserController::class,

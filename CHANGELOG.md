@@ -5,11 +5,19 @@
 Dependency update to Spring Boot 4.1.2 and Kotlin 2.4, push to Firebase Installation IDs, and
 the Telegram Gateway as a phone OTP channel with a configurable channel order, signed delivery
 reports and an optional fallback for undelivered codes.
-Adds migrations `V18__device_token_target_type.sql` and `V19__verification_gateway_request.sql`. No breaking changes for applications that
-only configure the starter; see **Changed** if you call the notification classes yourself.
+Adds migrations `V18__device_token_target_type.sql`, `V19__verification_gateway_request.sql` and `V20__roles.sql`. No breaking changes for applications that
+only configure the starter; see **Changed** if you call the notification classes or `Role` yourself.
 
 ### Added
 
+- **Roles managed at runtime.** Roles live in the new `roles` table (`V20__roles.sql`), managed by
+  admins through `GET/POST /api/v1/admin/roles`, `PATCH/DELETE /api/v1/admin/roles/{name}` or in
+  code through `RoleService`. `USER` and `ADMIN` always exist and cannot be deleted; a role a user
+  still holds cannot be deleted either (409, and a foreign key from `user_roles.role` enforces it
+  in the database). Assigning a role that does not exist answers 400. Roles travel in the access
+  token as `ROLE_<name>`, so `hasRole('MANAGER')` works; the starter grants custom roles nothing
+  else. The migration creates a row for every role already found in `user_roles`. Creating and
+  deleting roles is recorded in `admin_audit_log`.
 - **Push to Firebase Installation IDs (FIDs).** firebase-admin 9.12 deprecates addressing a device
   by its FCM registration token in favour of its FID. The two are different values, so
   `POST /api/v1/notifications/tokens` takes an optional `tokenType`: `TOKEN` (default, as
@@ -61,6 +69,13 @@ only configure the starter; see **Changed** if you call the notification classes
 
 ### Changed
 
+- **`Role` is a class, not an enum.** An enum compiled into the starter could not be extended.
+  `Role.USER`, `Role.ADMIN`, `role.name` and `Role.ADMIN in user.roles` compile as before; use
+  `Role.of("MANAGER")` instead of `Role.valueOf`, and `Role.BUILT_IN` instead of `Role.entries`.
+  `when` over a `Role` needs an `else` branch. JSON and the database keep the role's name.
+- `UserRepository.countAdmins()` / `lockAdmins()` are now `countWithRole(role)` /
+  `lockWithRole(role)`. `UserService` and `AdminUserService` constructors take a `RoleService`
+  as their last argument.
 - When every phone OTP channel fails, `OtpDeliveryService` throws `OtpDeliveryException` instead
   of the SMS provider's own exception, so the provider's text (code, full number) reaches neither
   the log nor the response. An `IllegalStateException` from an SMS provider used to answer 409;

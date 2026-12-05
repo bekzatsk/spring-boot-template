@@ -3,6 +3,7 @@ package kz.innlab.starter.user.repository
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.Lock
 import kz.innlab.starter.user.dto.UserSummaryResponse
+import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -55,8 +56,12 @@ interface UserRepository : JpaRepository<User, UUID> {
     )
     fun searchSummaries(@Param("q") query: String?, pageable: Pageable): Page<UserSummaryResponse>
 
-    @Query("SELECT COUNT(u) FROM User u JOIN u.roles r WHERE r = kz.innlab.starter.user.model.Role.ADMIN")
-    fun countAdmins(): Long
+    /** Rows of (Role, Long): how many users hold each role that anyone holds. */
+    @Query("SELECT r, COUNT(u) FROM User u JOIN u.roles r GROUP BY r")
+    fun countUsersPerRole(): List<Array<Any>>
+
+    @Query("SELECT COUNT(u) FROM User u JOIN u.roles r WHERE r = :role")
+    fun countWithRole(@Param("role") role: Role): Long
 
     /**
      * Admins, row-locked until the transaction ends. Two admins demoting each other at once both
@@ -64,6 +69,6 @@ interface UserRepository : JpaRepository<User, UUID> {
      * and counts again.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT u FROM User u JOIN u.roles r WHERE r = kz.innlab.starter.user.model.Role.ADMIN")
-    fun lockAdmins(): List<User>
+    @Query("SELECT u FROM User u JOIN u.roles r WHERE r = :role")
+    fun lockWithRole(@Param("role") role: Role): List<User>
 }

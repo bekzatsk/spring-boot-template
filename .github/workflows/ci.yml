@@ -92,7 +92,7 @@ jobs:
               ('users'), ('refresh_tokens'), ('verification_codes'),
               ('telegram_auth_sessions'), ('device_tokens'), ('notification_history'),
               ('notification_preferences'), ('notification_topics'), ('mail_history'),
-              ('admin_audit_log'))
+              ('admin_audit_log'), ('roles'))
             SELECT COALESCE(string_agg(e.name, ', '), '')
             FROM entity_tables e
             WHERE NOT EXISTS (

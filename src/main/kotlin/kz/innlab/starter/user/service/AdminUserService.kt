@@ -27,7 +27,8 @@ class AdminUserService(
     private val refreshTokenRevoker: RefreshTokenRevoker,
     private val auditLogRepository: AdminAuditLogRepository,
     private val userService: UserService,
-    private val freshLoginGuard: FreshLoginGuard
+    private val freshLoginGuard: FreshLoginGuard,
+    private val roleService: RoleService
 ) {
 
     companion object {
@@ -150,6 +151,7 @@ class AdminUserService(
     @Transactional
     fun updateRoles(adminId: UUID, targetId: UUID, roles: Set<Role>): User {
         freshLoginGuard.requireFreshLogin()
+        roleService.requireKnown(roles)
         val user = findById(targetId)
         val wasAdmin = Role.ADMIN in user.roles
         val willBeAdmin = Role.ADMIN in roles
@@ -194,8 +196,8 @@ class AdminUserService(
         // enough on PostgreSQL: after waiting for a concurrent demotion to commit it re-checks the
         // users rows but keeps the old snapshot of user_roles, so the just-demoted admin still
         // counted. A new statement reads the committed roles.
-        userRepository.lockAdmins()
-        val adminCount = userRepository.countAdmins()
+        userRepository.lockWithRole(Role.ADMIN)
+        val adminCount = userRepository.countWithRole(Role.ADMIN)
         val target = userRepository.findById(targetId).orElse(null)
         val targetIsAdmin = target != null && Role.ADMIN in target.roles
         if (targetIsAdmin && adminCount <= 1) {

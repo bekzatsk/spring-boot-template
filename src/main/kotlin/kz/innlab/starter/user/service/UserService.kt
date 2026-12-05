@@ -22,7 +22,8 @@ class UserService(
     private val authTokenProperties: AuthTokenProperties,
     private val refreshTokenRevoker: RefreshTokenRevoker,
     private val deviceRegistrationRevoker: DeviceRegistrationRevoker,
-    private val freshLoginGuard: FreshLoginGuard
+    private val freshLoginGuard: FreshLoginGuard,
+    private val roleService: RoleService
 ) {
 
     /**
@@ -39,6 +40,7 @@ class UserService(
     ): User {
         // Called directly by consumers too, not only through AdminUserService.
         freshLoginGuard.requireFreshLogin()
+        roleService.requireKnown(roles.orEmpty())
         if (userRepository.findByEmailIgnoreCase(email) != null) {
             throw IllegalStateException("Email already registered")
         }
