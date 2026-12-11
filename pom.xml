@@ -137,7 +137,7 @@
 		<dependency>
 			<groupId>com.googlecode.libphonenumber</groupId>
 			<artifactId>libphonenumber</artifactId>
-			<version>9.0.43</version>
+			<version>9.0.45</version>
 		</dependency>
 
 		<!-- Twilio SDK for WhatsApp + SMS OTP delivery (transitive: consumers don't need to declare separately) -->
