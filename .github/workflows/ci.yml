@@ -31,21 +31,14 @@ jobs:
         run: ./mvnw -B --no-transfer-progress verify
 
       # application*.yaml configure demo-app only. Shipped in a starter jar they load into
-      # consumers, dev-code overrides included. Checked in both published jars (not -sources,
-      # -javadoc or the core's -tests jar of shared test utilities).
+      # consumers, dev-code overrides included. The same check runs in release.yml.
       - name: Fail if a starter jar ships application configuration or key material
-        run: |
-          set -euo pipefail
-          for module in auth-spring-boot-starter notification-spring-boot-starter; do
-            jars=$(ls "$module"/target/"$module"-*.jar | grep -Ev -- '-(sources|javadoc|tests)\.jar$')
-            [ -n "$jars" ] || { echo "::error::no jar built for $module"; exit 1; }
-            for jar in $jars; do
-              if unzip -l "$jar" | grep -E 'application[^/]*\.(ya?ml|properties)$|\.(p12|jks|pem|key)$'; then
-                echo "::error::application configuration or key material found in $jar"
-                exit 1
-              fi
-            done
-          done
+        run: scripts/ci/check-starter-jars.sh
+
+      # The release checks (tag/version, Central bundle, starter jars) against fabricated cases,
+      # so a broken check is caught here and not at release time.
+      - name: Self-test the release checks
+        run: scripts/ci/test-release-checks.sh
 
       - name: Publish test report
         if: always()
