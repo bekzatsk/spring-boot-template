@@ -105,7 +105,8 @@ class MyService(
 | **PhoneOtpService** | `sendOtp(rawPhone)` → `OtpSendResult`; `verifyOtp(verificationId, rawPhone, code)` → `AuthResponse` | Normalizes to E.164. |
 | **SmsVerificationService** | `sendCode(phoneE164)` → `OtpSendResult`; `verifyCode(verificationId, phoneE164, code)` → `Boolean` | Rate-limited 60s. |
 | **VerificationCodeService** | `createCode(identifier, purpose, newValue?, userId?)` → `Pair<UUID,String>`; `verifyCode(verificationId, identifier, purpose, code)` → `VerificationCode` | Generic OTP store. Hashed, 15m TTL, 3 attempts. |
-| **TelegramAuthService** | `initSession(ip?)`, `verifyCode(sessionId, code)`, `resendCode(sessionId)`, `getSessionStatus(sessionId)`, webhook handlers | |
+| **TelegramAuthService** | `initSession(ip?)`, `verifyCode(sessionId, code)`, `resendCode(sessionId)`, `getSessionStatus(sessionId)` | `message` texts from the replaceable `TelegramAuthMessages` bean. Its webhook handlers are deprecated delegates. |
+| **TelegramBotConversation** | `handleWebhookStart/​Contact/​Text/​Default/​Help` | The bot's dialog, called by `TelegramWebhookController`. Bot texts from `TelegramBotMessages`. |
 | **OtpDeliveryService** | `sendCode(phoneE164, code)` | Orchestrates WhatsApp → SMS fallback. |
 
 ### Notifications & Mail (`notification-spring-boot-starter`)

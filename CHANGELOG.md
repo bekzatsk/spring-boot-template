@@ -28,6 +28,15 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   be replaced.
 - `VerificationPurpose.TELEGRAM_LOGIN`; `VerificationCodeService.createCodeForClient` (charges the
   per-client send limit to a given address — for sends a webhook triggers) and `attemptsLeft`.
+- `TelegramBotConversation` (bean `telegramBotConversation`): the login bot's dialog — `/start`,
+  shared contact, other messages — split out of `TelegramAuthService`, which keeps the session,
+  its status, code verification and resend. `TelegramWebhookController` calls it. Declare a bean of
+  this name to change the dialog.
+- `TelegramAuthMessages` (bean `telegramAuthMessages`, default `DefaultTelegramAuthMessages`): the
+  `message` text of the Telegram login API's answers (`/verify` errors, `/resend`), with the
+  previous Kazakh text as the default. Declare a bean to replace or translate it.
+- `toE164OrNull` in `kz.innlab.starter.shared.util`: E.164 from a number with or without the '+',
+  null if invalid (Telegram writes it without).
 
 ### Fixed
 
@@ -89,7 +98,18 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   refusal. Callers that let it propagate roll back as before. The cooldown is thrown as
   `VerificationCodeService.CodeCooldownException`, an `IllegalStateException` (409, as before).
 - Constructor changes: `VerificationCodeService` (`TelegramAuthProperties`), `TelegramAuthService`
-  (`VerificationCodeService` instead of `PasswordEncoder`).
+  (`VerificationCodeService` instead of `PasswordEncoder`; optional `TelegramAuthMessages` and
+  `TelegramBotConversation` at the end), `TelegramWebhookController` (`TelegramBotConversation`
+  instead of `TelegramAuthService`).
+- `TelegramVerifyResponse.error` is the enum `TelegramVerifyError` (with the `HttpStatus` it answers)
+  instead of a `String`. The JSON is unchanged — the enum is written by name. Kotlin/Java code that
+  compares `error` with a string compares with the constant instead.
+
+### Deprecated
+
+- `TelegramAuthService.handleWebhookStart` / `handleWebhookContact` / `handleWebhookText` /
+  `handleWebhookDefault` / `handleWebhookHelp`: delegate to `TelegramBotConversation`; call it
+  instead. To be removed in the next release.
 
 ## 0.2.1
 
