@@ -25,6 +25,9 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 
 ### Fixed
 
+- Cookie mode with `app.auth.cookie.suppress-body-tokens=true` dropped `verificationId` from the
+  registration response, so with email verification enabled a browser client could not call
+  `POST /verify-email`.
 - With `app.firebase.enabled=true`, two `PushService` beans were registered and the console one was
   injected: push notifications never reached FCM.
 - `SmtpMailService.send` dropped `htmlBody` and attachments and sent only the text.
