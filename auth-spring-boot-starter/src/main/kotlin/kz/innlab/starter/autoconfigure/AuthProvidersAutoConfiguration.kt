@@ -71,11 +71,12 @@ class AuthProvidersAutoConfiguration {
             authTokenProperties: AuthTokenProperties,
             rateLimiter: RateLimiter,
             rateLimitProperties: RateLimitProperties,
-            afterCommitRunner: AfterCommitRunner
+            afterCommitRunner: AfterCommitRunner,
+            userService: UserService
         ): LocalAuthService = LocalAuthService(
             authenticationManager, userRepository, passwordEncoder, authTokenIssuer,
             verificationCodeService, emailService, authTokenProperties, rateLimiter,
-            rateLimitProperties, afterCommitRunner
+            rateLimitProperties, afterCommitRunner, userService
         )
 
         @Bean

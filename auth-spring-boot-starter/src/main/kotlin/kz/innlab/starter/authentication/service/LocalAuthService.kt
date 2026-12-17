@@ -6,6 +6,7 @@ import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.RequiredAction
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
+import kz.innlab.starter.user.service.UserService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.authentication.AuthenticationManager
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -33,7 +34,8 @@ class LocalAuthService(
     private val authTokenProperties: AuthTokenProperties,
     private val rateLimiter: RateLimiter,
     private val rateLimitProperties: RateLimitProperties,
-    private val afterCommitRunner: AfterCommitRunner
+    private val afterCommitRunner: AfterCommitRunner,
+    private val userService: UserService
 ) {
 
     /** Register a new LOCAL email+password user. Existing accounts require a separate, authenticated linking flow. */
@@ -41,9 +43,6 @@ class LocalAuthService(
     fun register(email: String, rawPassword: String, name: String?): AuthResponse {
         if (userRepository.findByEmailIgnoreCase(email) != null) {
             throw IllegalStateException("Email already registered")
-        }
-        if (!authTokenProperties.registration.enabled) {
-            throw IllegalStateException("Registration is currently disabled")
         }
         val newUser = User(email = email)
         newUser.linkProvider(AuthProvider.LOCAL)
@@ -56,13 +55,13 @@ class LocalAuthService(
             // The required action gates protected APIs until email ownership is verified.
             newUser.requiredActions.add(RequiredAction.VERIFY_EMAIL)
         }
-        val user = userRepository.save(newUser)
+        val user = userService.register(newUser, AuthProvider.LOCAL)
 
         var verificationId: java.util.UUID? = null
         if (authTokenProperties.emailVerification.enabled) {
             val (id, code) = verificationCodeService.createCode(email, VerificationPurpose.VERIFY_EMAIL)
             verificationId = id
-            afterCommitRunner.run { emailService.sendCode(email, code, "VERIFY_EMAIL") }
+            afterCommitRunner.run { emailService.sendCode(email, code, VerificationPurpose.VERIFY_EMAIL.name) }
         }
 
         return authTokenIssuer.issue(user).copy(verificationId = verificationId)

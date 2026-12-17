@@ -8,7 +8,7 @@ import kz.innlab.starter.authentication.cookie.AuthCookieWriter
 import kz.innlab.starter.authentication.dto.AuthResponse
 import kz.innlab.starter.authentication.dto.RefreshRequest
 import kz.innlab.starter.authentication.service.RefreshTokenService
-import kz.innlab.starter.authentication.service.TokenService
+import kz.innlab.starter.authentication.service.AuthTokenIssuer
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
     private val refreshTokenService: RefreshTokenService,
-    private val tokenService: TokenService,
+    private val authTokenIssuer: AuthTokenIssuer,
     private val cookieWriter: ObjectProvider<AuthCookieWriter>
 ) {
 
@@ -44,16 +44,8 @@ class AuthController(
     ): ResponseEntity<AuthResponse> {
         val rawToken = resolveRefreshToken(request, httpRequest)
             ?: throw BadCredentialsException("Refresh token is required")
-        val (user, newRawToken, authenticatedAt) = refreshTokenService.rotate(rawToken)
-        val accessToken = tokenService.generateAccessToken(
-            user.id, user.roles, user.requiredActions, authTime = authenticatedAt
-        )
         // Cookies (access + rotated refresh) are set centrally by AuthResponseCookieAdvice.
-        return ResponseEntity.ok(AuthResponse(
-            accessToken = accessToken,
-            refreshToken = newRawToken,
-            requiredActions = user.requiredActions.map { it.name }
-        ))
+        return ResponseEntity.ok(authTokenIssuer.refresh(rawToken))
     }
 
     @Operation(summary = "Revoke a refresh token", security = [])

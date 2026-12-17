@@ -1,16 +1,20 @@
 package kz.innlab.starter.user.service
 
 import kz.innlab.starter.shared.security.FreshLoginGuard
-import kz.innlab.starter.shared.error.ResourceNotFoundException
+import kz.innlab.starter.shared.event.DomainEvents
+import kz.innlab.starter.user.event.UserContactChangedEvent
+import kz.innlab.starter.user.event.UserDeletedEvent
+import kz.innlab.starter.user.event.UserPasswordChangedEvent
+import kz.innlab.starter.user.event.UserRolesChangedEvent
 import kz.innlab.starter.shared.util.normalizeToE164
 import kz.innlab.starter.user.dto.UserSummaryResponse
 import kz.innlab.starter.user.model.AdminAuditLog
 import kz.innlab.starter.user.model.AuthProvider
-import kz.innlab.starter.user.model.RequiredAction
 import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.AdminAuditLogRepository
 import kz.innlab.starter.user.repository.UserRepository
+import kz.innlab.starter.user.repository.requireById
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
@@ -28,7 +32,8 @@ class AdminUserService(
     private val auditLogRepository: AdminAuditLogRepository,
     private val userService: UserService,
     private val freshLoginGuard: FreshLoginGuard,
-    private val roleService: RoleService
+    private val roleService: RoleService,
+    private val domainEvents: DomainEvents
 ) {
 
     companion object {
@@ -76,23 +81,17 @@ class AdminUserService(
         ?.replace("_", "\\_")
 
     @Transactional(readOnly = true)
-    fun findById(id: UUID): User =
-        userRepository.findById(id).orElseThrow { ResourceNotFoundException("User not found") }
+    fun findById(id: UUID): User = userRepository.requireById(id)
 
     @Transactional
     fun updatePassword(adminId: UUID, targetId: UUID, newPassword: String, temporary: Boolean): User {
         freshLoginGuard.requireFreshLogin()
         val user = findById(targetId)
-        user.passwordHash = passwordEncoder.encode(newPassword)
+        user.changePassword(passwordEncoder.encode(newPassword)!!, temporary)
         user.linkProvider(AuthProvider.LOCAL)
-        user.passwordTemporary = temporary
-        if (temporary) {
-            user.requiredActions.add(RequiredAction.UPDATE_PASSWORD)
-        } else {
-            user.requiredActions.remove(RequiredAction.UPDATE_PASSWORD)
-        }
         val saved = userRepository.save(user)
         refreshTokenRevoker.revokeAllFor(saved)
+        domainEvents.raise(UserPasswordChangedEvent(saved.id))
         audit(adminId, "UPDATE_PASSWORD", targetId, after = "temporary=$temporary")
         return saved
     }
@@ -113,6 +112,7 @@ class AdminUserService(
         val saved = userRepository.save(user)
         // Sessions were opened under the old address; whoever holds them must log in again.
         refreshTokenRevoker.revokeAllFor(saved)
+        domainEvents.raise(UserContactChangedEvent(saved.id, UserContactChangedEvent.Channel.EMAIL))
         audit(adminId, "UPDATE_EMAIL", targetId, before = before, after = newEmail)
         return saved
     }
@@ -133,6 +133,7 @@ class AdminUserService(
         user.phone = phoneE164
         user.linkProvider(AuthProvider.LOCAL)
         val saved = userRepository.save(user)
+        domainEvents.raise(UserContactChangedEvent(saved.id, UserContactChangedEvent.Channel.PHONE))
         audit(adminId, "UPDATE_PHONE", targetId, before = before, after = phoneE164)
         return saved
     }
@@ -157,19 +158,19 @@ class AdminUserService(
         val willBeAdmin = Role.ADMIN in roles
 
         if (wasAdmin && !willBeAdmin) {
-            ensureNotLastAdmin(targetId)
+            ensureNotLastAdmin(user)
             if (adminId == targetId) {
                 throw IllegalStateException("Admin cannot remove ADMIN role from self")
             }
         }
 
         val before = user.roles.map { it.name }.sorted().toString()
-        user.roles.clear()
-        user.roles.addAll(roles)
+        user.replaceRoles(roles)
         val saved = userRepository.save(user)
         // Roles travel in the access token; without this a demoted admin keeps refreshing
         // tokens that still carry the old roles.
         refreshTokenRevoker.revokeAllFor(saved)
+        domainEvents.raise(UserRolesChangedEvent.of(saved.id, roles))
         audit(adminId, "UPDATE_ROLES", targetId,
             before = before,
             after = roles.map { it.name }.sorted().toString())
@@ -184,23 +185,22 @@ class AdminUserService(
         }
         val user = findById(targetId)
         if (Role.ADMIN in user.roles) {
-            ensureNotLastAdmin(targetId)
+            ensureNotLastAdmin(user)
         }
         refreshTokenRevoker.revokeAllFor(user)
         userRepository.delete(user)
+        domainEvents.raise(UserDeletedEvent(targetId))
         audit(adminId, "DELETE_USER", targetId, before = "email=${user.email}")
     }
 
-    private fun ensureNotLastAdmin(targetId: UUID) {
+    private fun ensureNotLastAdmin(target: User) {
         // Lock first, then count in a separate statement. The locking query's own result is not
         // enough on PostgreSQL: after waiting for a concurrent demotion to commit it re-checks the
         // users rows but keeps the old snapshot of user_roles, so the just-demoted admin still
         // counted. A new statement reads the committed roles.
         userRepository.lockWithRole(Role.ADMIN)
         val adminCount = userRepository.countWithRole(Role.ADMIN)
-        val target = userRepository.findById(targetId).orElse(null)
-        val targetIsAdmin = target != null && Role.ADMIN in target.roles
-        if (targetIsAdmin && adminCount <= 1) {
+        if (Role.ADMIN in target.roles && adminCount <= 1) {
             throw IllegalStateException("Cannot remove last ADMIN — at least one admin must remain")
         }
     }

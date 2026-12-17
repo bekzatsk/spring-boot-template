@@ -8,11 +8,10 @@ import com.google.firebase.messaging.MulticastMessage
 import com.google.firebase.messaging.Notification
 import kz.innlab.starter.notification.model.PushTargetType
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 
+/** Registered by NotificationConfig when `app.firebase.enabled=true`. */
 @Service
-@ConditionalOnProperty(name = ["app.firebase.enabled"], havingValue = "true")
 class FirebasePushService : PushService {
 
     companion object {

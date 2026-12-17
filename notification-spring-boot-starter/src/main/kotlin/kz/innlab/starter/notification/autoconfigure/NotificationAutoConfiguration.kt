@@ -17,7 +17,6 @@ import kz.innlab.starter.notification.repository.NotificationHistoryRepository
 import kz.innlab.starter.notification.repository.NotificationPreferenceRepository
 import kz.innlab.starter.notification.repository.NotificationTopicRepository
 import kz.innlab.starter.notification.service.DeviceTokenService
-import kz.innlab.starter.notification.service.FirebasePushService
 import kz.innlab.starter.notification.service.ImapService
 import kz.innlab.starter.notification.service.MailHistoryService
 import kz.innlab.starter.notification.service.MailSendPolicy
@@ -30,7 +29,6 @@ import kz.innlab.starter.notification.service.TopicService
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Fallback
@@ -104,11 +102,6 @@ class NotificationAutoConfiguration {
         pushService: PushService,
         deviceTokenRepository: DeviceTokenRepository
     ): TopicService = TopicService(notificationTopicRepository, pushService, deviceTokenRepository)
-
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(name = ["app.firebase.enabled"], havingValue = "true")
-    fun firebasePushService(): FirebasePushService = FirebasePushService()
 
     // --- mail-facing services ---
 

@@ -40,7 +40,12 @@ import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.config.VerificationProperties
 import kz.innlab.starter.shared.ratelimit.InMemoryRateLimiter
 import kz.innlab.starter.shared.ratelimit.RateLimiter
+import kz.innlab.starter.shared.event.ApplicationEventDomainEventPublisher
+import kz.innlab.starter.shared.event.DomainEventPublisher
+import kz.innlab.starter.shared.event.DomainEvents
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
+import kz.innlab.starter.user.service.RefreshTokenRevoker
+import org.springframework.context.ApplicationEventPublisher
 import kz.innlab.starter.user.repository.UserRepository
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -76,6 +81,20 @@ class AuthCoreAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     fun rateLimiter(): RateLimiter = InMemoryRateLimiter()
+
+    /**
+     * In-process delivery through Spring application events. Declare a [DomainEventPublisher] bean
+     * to send the events to Kafka, RabbitMQ, Redis or another broker instead.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    fun domainEventPublisher(applicationEventPublisher: ApplicationEventPublisher): DomainEventPublisher =
+        ApplicationEventDomainEventPublisher(applicationEventPublisher)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun domainEvents(domainEventPublisher: DomainEventPublisher, afterCommitRunner: AfterCommitRunner): DomainEvents =
+        DomainEvents(domainEventPublisher, afterCommitRunner)
 
     @Bean
     @ConditionalOnMissingBean
@@ -181,13 +200,14 @@ class AuthCoreAutoConfiguration {
         emailService: EmailService,
         otpDeliveryService: OtpDeliveryService,
         passwordEncoder: PasswordEncoder,
-        refreshTokenRepository: RefreshTokenRepository,
+        refreshTokenRevoker: RefreshTokenRevoker,
         rateLimiter: RateLimiter,
         rateLimitProperties: RateLimitProperties,
+        domainEvents: DomainEvents,
         @Qualifier(AsyncConfig.STARTER_EXECUTOR) codeSendExecutor: Executor
     ): AccountManagementService = AccountManagementService(
         userRepository, verificationCodeService, emailService, otpDeliveryService,
-        passwordEncoder, refreshTokenRepository, rateLimiter, rateLimitProperties, codeSendExecutor
+        passwordEncoder, refreshTokenRevoker, rateLimiter, rateLimitProperties, domainEvents, codeSendExecutor
     )
 
     // --- web layer ---
@@ -239,9 +259,9 @@ class AuthCoreAutoConfiguration {
     @ConditionalOnMissingBean
     fun authController(
         refreshTokenService: RefreshTokenService,
-        tokenService: TokenService,
+        authTokenIssuer: AuthTokenIssuer,
         cookieWriter: ObjectProvider<AuthCookieWriter>
-    ): AuthController = AuthController(refreshTokenService, tokenService, cookieWriter)
+    ): AuthController = AuthController(refreshTokenService, authTokenIssuer, cookieWriter)
 
     @Bean
     @ConditionalOnMissingBean

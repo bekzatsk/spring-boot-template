@@ -4,6 +4,7 @@ import kz.innlab.starter.config.AuthorizationRulesCustomizer
 import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.notification.service.FirebasePushService
+import kz.innlab.starter.notification.service.PushService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -21,6 +22,21 @@ class NotificationConditionalBeanContractTest {
 
         consumerContextRunner("app.firebase.enabled=false")
             .run { assertThat(it).doesNotHaveBean(FirebasePushService::class.java) }
+    }
+
+    /**
+     * With Firebase on, the console default must give way: two PushService beans let the
+     * dispatcher's `pushService` parameter resolve by name to the console one, and push never
+     * reached FCM.
+     */
+    @Test
+    fun `with firebase enabled the only push service is firebase`() {
+        consumerContextRunner("app.firebase.enabled=true")
+            .withStubFirebaseApp()
+            .run {
+                assertThat(it.getBeanNamesForType(PushService::class.java)).hasSize(1)
+                assertThat(it.getBean(PushService::class.java)).isInstanceOf(FirebasePushService::class.java)
+            }
     }
 
     /**

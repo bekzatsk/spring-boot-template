@@ -224,3 +224,22 @@ class ConditionalBeanContractTest {
         }
     }
 }
+
+/**
+ * The broker seam: a consumer's own DomainEventPublisher (Kafka, RabbitMQ, Redis…) replaces the
+ * in-process default and is the one DomainEvents publishes through.
+ */
+class DomainEventPublisherOverrideTest {
+
+    @Test
+    fun `a consumer publisher replaces the application event default`() {
+        val consumerPublisher = kz.innlab.starter.shared.event.DomainEventPublisher { }
+        consumerContextRunner()
+            .withBean("kafkaDomainEventPublisher", kz.innlab.starter.shared.event.DomainEventPublisher::class.java, { consumerPublisher })
+            .run {
+                assertThat(it).hasSingleBean(kz.innlab.starter.shared.event.DomainEventPublisher::class.java)
+                assertThat(it.getBean(kz.innlab.starter.shared.event.DomainEventPublisher::class.java)).isSameAs(consumerPublisher)
+                assertThat(it).doesNotHaveBean(kz.innlab.starter.shared.event.ApplicationEventDomainEventPublisher::class.java)
+            }
+    }
+}
