@@ -6,7 +6,7 @@ import kz.innlab.starter.authentication.service.ConsoleSmsService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmsService
 import kz.innlab.starter.config.ProductionSafetyConfig
-import kz.innlab.starter.notification.service.ConsoleEmailService
+import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.notification.service.ConsoleMailService
 import kz.innlab.starter.notification.service.EmailAttachment
 import kz.innlab.starter.notification.service.MailService

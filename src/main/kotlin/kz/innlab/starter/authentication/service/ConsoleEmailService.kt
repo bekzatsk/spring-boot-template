@@ -1,14 +1,14 @@
-package kz.innlab.starter.notification.service
+package kz.innlab.starter.authentication.service
 
 import kz.innlab.starter.shared.util.maskEmail
-import kz.innlab.starter.authentication.service.EmailService
 import org.slf4j.LoggerFactory
 
 /**
- * Console fallback for verification-code emails ([EmailService]), separate from [ConsoleMailService].
+ * Console fallback for verification-code emails ([EmailService]), separate from the notification
+ * module's `ConsoleMailService`.
  *
  * Kept as a distinct single-interface bean so mocking [EmailService] in tests (@MockitoBean) replaces
- * only this bean and does not shadow the [MailService] console bean — which previously broke
+ * only this bean and does not shadow the `MailService` console bean — which previously broke
  * MailController when EmailService and MailService were served by one dual-interface bean.
  */
 class ConsoleEmailService : EmailService {

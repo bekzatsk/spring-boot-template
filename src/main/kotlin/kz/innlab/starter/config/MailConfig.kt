@@ -1,11 +1,8 @@
 package kz.innlab.starter.config
 
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
-import kz.innlab.starter.authentication.service.DefaultVerificationEmailMessages
-import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.VerificationEmailMessages
 import kz.innlab.starter.notification.repository.MailHistoryRepository
-import kz.innlab.starter.notification.service.ConsoleEmailService
 import kz.innlab.starter.notification.service.ConsoleMailService
 import kz.innlab.starter.notification.service.ExternalMailService
 import kz.innlab.starter.notification.service.MailDispatcher
@@ -22,10 +19,6 @@ import org.springframework.mail.javamail.JavaMailSenderImpl
 @Configuration
 @EnableConfigurationProperties(MailProperties::class)
 class MailConfig {
-
-    @Bean
-    @ConditionalOnMissingBean(VerificationEmailMessages::class)
-    fun verificationEmailMessages(): VerificationEmailMessages = DefaultVerificationEmailMessages()
 
     // --- External mail service (HTTP API) ---
 
@@ -78,14 +71,11 @@ class MailConfig {
         SmtpMailService(mailProperties, mailHistoryRepository, mailDispatcher, afterCommitRunner, verificationEmailMessages)
 
     // --- Fallback (console logging) ---
-    // Two single-interface beans: mocking EmailService in tests replaces only consoleEmailService
-    // and never shadows the MailService bean (which broke MailController before).
+    // The EmailService defaults (smtpEmailService, consoleEmailService) and VerificationEmailMessages
+    // live in CoreDefaultsAutoConfiguration, which runs after this class: a single-interface
+    // EmailService bean, so mocking EmailService in tests never shadows the MailService bean.
 
     @Bean
     @ConditionalOnMissingBean(MailService::class)
     fun consoleMailService(): ConsoleMailService = ConsoleMailService()
-
-    @Bean
-    @ConditionalOnMissingBean(EmailService::class)
-    fun consoleEmailService(): ConsoleEmailService = ConsoleEmailService()
 }

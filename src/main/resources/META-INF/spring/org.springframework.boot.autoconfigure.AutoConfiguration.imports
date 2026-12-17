@@ -1,1 +1,2 @@
 kz.innlab.starter.AuthAutoConfiguration
+kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration

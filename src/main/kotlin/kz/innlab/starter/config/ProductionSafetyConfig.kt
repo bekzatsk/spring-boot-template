@@ -5,7 +5,7 @@ import kz.innlab.starter.authentication.service.ConsoleTelegramBotService
 import kz.innlab.starter.authentication.service.TelegramBotService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmsService
-import kz.innlab.starter.notification.service.ConsoleEmailService
+import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.notification.service.ConsoleMailService
 import kz.innlab.starter.notification.service.MailService
 import org.springframework.beans.factory.InitializingBean
