@@ -25,3 +25,13 @@ fun normalizeToE164(rawPhone: String): String {
     }
     return util.format(parsed, LibPhoneNumberUtil.PhoneNumberFormat.E164)
 }
+
+/**
+ * [normalizeToE164] for numbers that may come without the '+': Telegram writes E.164 without it
+ * in bot contacts and Gateway reports, and sometimes with it. Null if the number is not valid.
+ */
+fun toE164OrNull(raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching { normalizeToE164(if (trimmed.startsWith("+")) trimmed else "+$trimmed") }.getOrNull()
+}
