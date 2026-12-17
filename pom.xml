@@ -52,7 +52,7 @@
 
 	<properties>
 		<java.version>25</java.version>
-		<kotlin.version>2.4.21</kotlin.version>
+		<kotlin.version>2.5.0</kotlin.version>
 		<!-- Only demo-app is runnable: `./mvnw -pl demo-app -am spring-boot:run` would otherwise try
 		     to run the starters, which have no main class. demo-app switches it back on. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
