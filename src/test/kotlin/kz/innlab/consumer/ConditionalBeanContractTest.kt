@@ -20,9 +20,6 @@ import kz.innlab.starter.config.AuthorizationRulesCustomizer
 import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.notification.service.FirebasePushService
-import org.springframework.boot.test.context.runner.WebApplicationContextRunner
-import java.security.KeyPair
-import java.security.KeyPairGenerator
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -231,20 +228,6 @@ class ConditionalBeanContractTest {
             assertThat(it).doesNotHaveBean(AuthorizationRulesCustomizer::class.java)
         }
     }
-
-    /**
-     * A production context, named `live` so application-prod.yaml stays out, with every guard of
-     * the core satisfied. The signing key is supplied as a bean instead of a keystore.
-     */
-    private fun WebApplicationContextRunner.inProduction(vararg properties: String) =
-        withPropertyValues(
-            "spring.profiles.active=live",
-            "app.security.production-profiles=live",
-            "app.security.jwt.issuer=https://auth.example.test",
-            "app.security.jwt.audience=example-api",
-            "app.auth.telegram.enabled=false",
-            *properties
-        ).withBean(KeyPair::class.java, { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() })
 
     @Test
     fun `notification production check follows the production profile`() {

@@ -4,6 +4,8 @@ import com.google.firebase.FirebaseApp
 import kz.innlab.starter.AuthAutoConfiguration
 import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import org.mockito.Mockito.mock
+import java.security.KeyPair
+import java.security.KeyPairGenerator
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration
 import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration
@@ -53,6 +55,22 @@ fun coreOnlyContextRunner(vararg properties: String): WebApplicationContextRunne
  */
 fun WebApplicationContextRunner.withStubFirebaseApp(): WebApplicationContextRunner =
     withBean(FirebaseApp::class.java, { mock(FirebaseApp::class.java) })
+
+/**
+ * A production context, named `live` so application-prod.yaml stays out, with every guard of the
+ * core satisfied. The signing key is supplied as a bean instead of a keystore. Beans registered
+ * only under a production profile (`productionSafetyGuard`, `notificationProductionSafetyCheck`)
+ * are pinned from here.
+ */
+fun WebApplicationContextRunner.inProduction(vararg properties: String): WebApplicationContextRunner =
+    withPropertyValues(
+        "spring.profiles.active=live",
+        "app.security.production-profiles=live",
+        "app.security.jwt.issuer=https://auth.example.test",
+        "app.security.jwt.audience=example-api",
+        "app.auth.telegram.enabled=false",
+        *properties
+    ).withBean(KeyPair::class.java, { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() })
 
 private fun baseRunner(starter: Class<*>): WebApplicationContextRunner = WebApplicationContextRunner()
     .withInitializer(

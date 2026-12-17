@@ -47,6 +47,7 @@ import kz.innlab.starter.notification.controller.MailController
 import kz.innlab.starter.notification.controller.NotificationController
 import kz.innlab.starter.notification.controller.TopicAdminController
 import kz.innlab.starter.notification.security.NotificationAuthorizationRules
+import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.notification.service.DeviceTokenService
 import kz.innlab.starter.notification.service.ImapService
 import kz.innlab.starter.notification.service.MailHistoryService
@@ -248,6 +249,21 @@ class AutoConfigurationContractTest {
         consumerContextRunner().run { context ->
             assertThat(context.getBean(conventionalName(ConsoleEmailService::class)))
                 .isInstanceOf(ConsoleEmailService::class.java)
+        }
+    }
+
+    /**
+     * Registered only under a production profile, so the contexts above cannot see them; pinned
+     * from a production consumer context instead.
+     */
+    @Test
+    fun `production guards are registered under their conventional names`() {
+        consumerContextRunner().inProduction("app.security.allow-console-fallbacks=true").run { context ->
+            assertThat(context).hasNotFailed()
+            assertThat(context.getBean(conventionalName(NotificationProductionSafetyCheck::class)))
+                .isInstanceOf(NotificationProductionSafetyCheck::class.java)
+            assertThat(context.getBeanNamesForType(NotificationProductionSafetyCheck::class.java)).hasSize(1)
+            assertThat(context.containsBean("productionSafetyGuard")).isTrue()
         }
     }
 
