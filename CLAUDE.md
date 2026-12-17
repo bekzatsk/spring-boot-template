@@ -47,6 +47,7 @@ from `authentication` — it talks back through the `RefreshTokenRevoker` port i
 
 Wiring:
 - **AuthAutoConfiguration.kt** + **autoconfigure/** - `AuthCoreAutoConfiguration`, `AuthProvidersAutoConfiguration`, `NotificationAutoConfiguration`, `UserAutoConfiguration` declare the module beans as `@Bean` methods. A new `@Service`/`@Component` is not registered until a `@Bean` method here declares it.
+- **CoreDefaultsAutoConfiguration** - defaults of the core's ports (`noOpDeviceRegistrationRevoker`, `smtpEmailService`, `consoleEmailService`, `verificationEmailMessages`), a separate `@AutoConfiguration(after = AuthAutoConfiguration)`: `@ConditionalOnMissingBean` sees only beans registered earlier, so a default declared in a core configuration would sit next to the notification bean (`deviceTokenService`, `smtpMailService`, `externalMailService`) instead of giving way. The core runs without the notification configurations — `coreOnlyContextRunner()` in tests.
 
 Cross-cutting concerns:
 - **config/** - Security config, RSA key config, CORS, async executor, provider configs (Google, Apple, Firebase, email). All config properties are under the `app.*` namespace in `application.yaml`.

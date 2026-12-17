@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+First step of moving notification into its own artifact: the core (authentication, user) no
+longer needs any notification bean. No breaking changes for applications that only configure the
+starter.
+
+### Added
+
+- `NoOpDeviceRegistrationRevoker` (bean `noOpDeviceRegistrationRevoker`): the default
+  `DeviceRegistrationRevoker` when no `DeviceTokenService` is present.
+- `SmtpEmailService` (bean `smtpEmailService`): sends one-time-code emails over the
+  `JavaMailSender`, after commit, with copy from `VerificationEmailMessages` and no `mail_history`.
+  Active with `app.mail.enabled=true` when no other `EmailService` exists — notably when the
+  application declares its own `MailService`, which switches `smtpMailService` off: codes used to
+  fall back to the console there and now go out over SMTP.
+- `CoreDefaultsAutoConfiguration`, a second auto-configuration ordered after
+  `AuthAutoConfiguration`, which declares the defaults above together with `consoleEmailService`
+  and `verificationEmailMessages`.
+
+### Changed
+
+- `ConsoleEmailService` moved from `kz.innlab.starter.notification.service` to
+  `kz.innlab.starter.authentication.service`; update the import if you reference the class. Bean
+  names are unchanged.
+
 ## 0.1.9 — 2026-12-06
 
 Dependency update to Spring Boot 4.2.0 and Kotlin 2.4, roles managed at runtime, push to Firebase Installation IDs, and
