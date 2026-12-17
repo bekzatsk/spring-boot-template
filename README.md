@@ -751,7 +751,7 @@ keystore, outside production profiles, RSA keys are generated in-memory and chan
 |----------|---------|-------------|
 | `app.cors.allowed-origins` | — (none) | Allowed CORS origins; required in production |
 | `app.notification.token.max-per-user` | `5` | Max device tokens per user (notification) |
-| `app.auth.telegram.trust-forwarded-headers` | `false` | Honour `X-Forwarded-For` for the per-client limits (Telegram sessions, code sends) — only behind a trusted proxy |
+| `app.auth.telegram.trust-forwarded-headers` | `false` | Honour `X-Forwarded-For` for Telegram session limits — only behind a trusted proxy |
 | `app.auth.otp.delivery-order` | `[whatsapp, sms]` | Phone OTP channels in the order they are tried — see [Phone OTP Delivery Channels](#phone-otp-delivery-channels) |
 | `app.auth.telegram-gateway.*` | disabled | Telegram Gateway as the `telegram` OTP channel — same section |
 

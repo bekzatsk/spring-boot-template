@@ -114,7 +114,7 @@ Cross-cutting concerns:
 - **Rate limits**: Telegram resend has a server-side cooldown plus a per-session cap; mail send has a per-user hourly quota and attachment caps (`app.mail.limits.*`).
 - **Code sends are limited per client address and per purpose** (`VerificationCodeService.checkSendAllowed`, against SMS toll fraud). Flows that pretend to send a code to hide whether an account exists must call it too. The client address comes from the `ClientAddressResolver` port (`shared/client/`), the one place for it — services never read the servlet request; the default is `request.remoteAddr` (null outside a request, so jobs are not limited per client): behind a proxy, `server.forward-headers-strategy` must be set. An explicit address (`createCodeForClient`, the address that opened a Telegram session) wins over the resolver. IPv6 is bucketed per /64 (`ClientAddresses.bucket`).
 - **`InMemoryRateLimiter` evicts lowest-count entries at capacity** rather than refusing new keys, which let a flood of fresh keys lock everyone else out.
-- **`X-Forwarded-For` is ignored** unless `app.auth.telegram.trust-forwarded-headers=true` (set only behind a trusted proxy); `RequestClientAddressResolver` reads it for every per-client limit, despite the property's Telegram prefix.
+- **`X-Forwarded-For` is ignored** unless `app.auth.telegram.trust-forwarded-headers=true` (set only behind a trusted proxy), and then only for the Telegram session limit (`TelegramAuthController`, ahead of the resolver); the default `ClientAddressResolver` never reads it, so the code-send limit keys on `remoteAddr` as before.
 
 ## Test Setup
 
