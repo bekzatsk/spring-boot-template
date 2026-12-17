@@ -1,6 +1,8 @@
 package kz.innlab.consumer
 
 import kz.innlab.starter.authentication.service.SmtpEmailService
+import kz.innlab.starter.notification.security.NotificationAuthorizationRules
+import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -137,5 +139,51 @@ class AutoConfigurationCoverageTest {
                 .describedAs("registered after all — drop it from the exception list")
                 .isEmpty()
         }
+    }
+
+    /**
+     * Notification beans that carry no stereotype, so the scan above does not see them. They must
+     * be beans with the notification module and absent from the core without it.
+     */
+    private val unannotatedNotificationBeans = listOf(NotificationAuthorizationRules::class.java)
+
+    @Test
+    fun `unannotated notification beans come and go with the notification module`() {
+        maximalContext().run { context ->
+            val missing = unannotatedNotificationBeans.filter { context.getBeanNamesForType(it).isEmpty() }
+            assertThat(missing.map { it.name }).describedAs("notification bean not registered").isEmpty()
+        }
+        coreOnlyContextRunner(*maximalProperties)
+            .withStubFirebaseApp()
+            .withBean(JavaMailSender::class.java, { JavaMailSenderImpl() })
+            .run { context ->
+                val leaking = unannotatedNotificationBeans.filter { context.getBeanNamesForType(it).isNotEmpty() }
+                assertThat(leaking.map { it.name }).describedAs("notification bean in the core-only context").isEmpty()
+            }
+    }
+
+    /**
+     * Unannotated notification beans that exist only under a production profile: present in a
+     * maximal production consumer context, absent from the core-only one.
+     */
+    private val productionNotificationBeans = listOf(NotificationProductionSafetyCheck::class.java)
+
+    @Test
+    fun `production notification beans come and go with the notification module`() {
+        maximalContext().inProduction("app.security.allow-console-fallbacks=true", "app.auth.telegram.bot-token=test-bot-token")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                val missing = productionNotificationBeans.filter { context.getBeanNamesForType(it).isEmpty() }
+                assertThat(missing.map { it.name }).describedAs("production notification bean not registered").isEmpty()
+            }
+        coreOnlyContextRunner(*maximalProperties)
+            .withStubFirebaseApp()
+            .withBean(JavaMailSender::class.java, { JavaMailSenderImpl() })
+            .inProduction("app.security.allow-console-fallbacks=true", "app.auth.telegram.bot-token=test-bot-token")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                val leaking = productionNotificationBeans.filter { context.getBeanNamesForType(it).isNotEmpty() }
+                assertThat(leaking.map { it.name }).describedAs("production notification bean in the core-only context").isEmpty()
+            }
     }
 }

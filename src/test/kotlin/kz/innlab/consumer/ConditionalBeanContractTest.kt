@@ -16,6 +16,9 @@ import kz.innlab.starter.authentication.service.PhoneOtpService
 import kz.innlab.starter.authentication.service.TelegramAuthService
 import kz.innlab.starter.authentication.service.TelegramGatewayReportService
 import kz.innlab.starter.authentication.service.TelegramGatewayService
+import kz.innlab.starter.config.AuthorizationRulesCustomizer
+import kz.innlab.starter.notification.security.NotificationAuthorizationRules
+import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.notification.service.FirebasePushService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -206,5 +209,52 @@ class ConditionalBeanContractTest {
     fun `telegram gateway ttl outside the code lifetime fails startup`() {
         consumerContextRunner("app.auth.telegram-gateway.ttl-seconds=10").run { assertThat(it).hasFailed() }
         consumerContextRunner("app.auth.telegram-gateway.ttl-seconds=900").run { assertThat(it).hasFailed() }
+    }
+
+    /**
+     * SecurityConfig collects rules as ObjectProvider<AuthorizationRulesCustomizer>: without the
+     * notification bean the chain still starts, and the admin-only mail and broadcast paths fall
+     * through to public-paths.
+     */
+    @Test
+    fun `notification authorization rules come with the notification module`() {
+        consumerContextRunner().run {
+            assertThat(it).hasSingleBean(NotificationAuthorizationRules::class.java)
+            assertThat(it.getBeanNamesForType(AuthorizationRulesCustomizer::class.java))
+                .containsExactly("notificationAuthorizationRules")
+        }
+        coreOnlyContextRunner().run {
+            assertThat(it).hasNotFailed()
+            assertThat(it).doesNotHaveBean(AuthorizationRulesCustomizer::class.java)
+        }
+    }
+
+    @Test
+    fun `notification production check follows the production profile`() {
+        consumerContextRunner().inProduction("app.security.allow-console-fallbacks=true").run {
+            assertThat(it).hasNotFailed()
+            assertThat(it.getBeanNamesForType(NotificationProductionSafetyCheck::class.java))
+                .containsExactly("notificationProductionSafetyCheck")
+        }
+        consumerContextRunner().run {
+            assertThat(it).doesNotHaveBean(NotificationProductionSafetyCheck::class.java)
+        }
+    }
+
+    @Test
+    fun `console mail fails a production start only where the notification module is present`() {
+        val waivers = arrayOf(
+            "app.security.console-fallbacks.allow-sms=true",
+            "app.security.console-fallbacks.allow-email=true"
+        )
+        consumerContextRunner().inProduction(*waivers).run {
+            assertThat(it).hasFailed()
+            assertThat(it.startupFailure).hasStackTraceContaining("MailService is the console fallback")
+        }
+        coreOnlyContextRunner().inProduction(*waivers).run {
+            assertThat(it).hasNotFailed()
+            assertThat(it).hasBean("productionSafetyGuard")
+            assertThat(it).doesNotHaveBean(NotificationProductionSafetyCheck::class.java)
+        }
     }
 }
