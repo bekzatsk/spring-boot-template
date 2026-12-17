@@ -36,7 +36,7 @@ Release-only changes: the code and the API of both starters are the same as in 0
   pinned only in the parent's `dependencyManagement`, which a consumer's Maven never applies, so an
   application resolved guava 33.1.0-jre (via `google-api-client`, `firebase-admin`) and org.json
   20240303 (via `twilio`). Now the core declares both as direct compile dependencies and
-  notification declares guava, so the published poms carry the fixed versions. An application whose
+  notification declares both too, so the published poms carry the fixed versions. An application whose
   own `dependencyManagement` (for example an imported `libraries-bom`) manages guava or org.json still
   decides the version itself.
 
