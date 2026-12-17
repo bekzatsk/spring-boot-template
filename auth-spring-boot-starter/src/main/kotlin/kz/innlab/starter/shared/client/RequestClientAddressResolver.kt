@@ -9,18 +9,19 @@ import org.springframework.web.context.request.ServletRequestAttributes
  *
  * `X-Forwarded-For` is client-controlled: honouring it without a trusted reverse proxy lets any
  * caller dodge every per-client limit with a spoofed header. Its first hop is used only when
- * [trustForwardedHeaders] is set (`app.auth.telegram.trust-forwarded-headers`), for deployments
- * behind a proxy that overwrites the header; without the header the remote address is used.
+ * [trustForwardedHeaders] is set, for deployments behind a proxy that overwrites the header; without
+ * the header the remote address is used. The starter's own bean does not set it: the code-send limit
+ * has always keyed on the remote address (`server.forward-headers-strategy` behind a proxy), and
+ * `app.auth.telegram.trust-forwarded-headers` applies to the Telegram session limit only, in
+ * `TelegramAuthController`. Declare `RequestClientAddressResolver(true)` to trust the header everywhere.
  */
-open class RequestClientAddressResolver(private val trustForwardedHeaders: Boolean) : ClientAddressResolver {
+open class RequestClientAddressResolver(private val trustForwardedHeaders: Boolean = false) : ClientAddressResolver {
 
     override fun current(): String? {
         val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
             ?: return null
         if (trustForwardedHeaders) {
-            request.getHeader("X-Forwarded-For")?.split(",")?.firstOrNull()?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { return it }
+            ClientAddresses.firstForwardedHop(request.getHeader("X-Forwarded-For"))?.let { return it }
         }
         return request.remoteAddr
     }

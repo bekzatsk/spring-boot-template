@@ -222,8 +222,9 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun telegramAuthController(
             telegramAuthService: TelegramAuthService,
-            clientAddressResolver: ClientAddressResolver
-        ): TelegramAuthController = TelegramAuthController(telegramAuthService, clientAddressResolver)
+            clientAddressResolver: ClientAddressResolver,
+            telegramProperties: TelegramAuthProperties
+        ): TelegramAuthController = TelegramAuthController(telegramAuthService, clientAddressResolver, telegramProperties)
 
         @Bean
         @ConditionalOnMissingBean

@@ -20,10 +20,7 @@ data class TelegramAuthProperties(
     @field:Positive val maxResendsPerSession: Int = 3,
     @field:Positive val maxSessionsPerIpPerHour: Int = 5,
     @field:Positive val maxSessionsPerTelegramUserPerHour: Int = 3,
-    /**
-     * Only honour X-Forwarded-For when a trusted reverse proxy sets it. Despite the prefix it applies
-     * to every per-client limit (code sends too): the default ClientAddressResolver reads it.
-     */
+    /** Only honour X-Forwarded-For when a trusted reverse proxy sets it. */
     val trustForwardedHeaders: Boolean = false,
     /**
      * Ask the user to share their phone number in the bot (a `request_contact` button) before the

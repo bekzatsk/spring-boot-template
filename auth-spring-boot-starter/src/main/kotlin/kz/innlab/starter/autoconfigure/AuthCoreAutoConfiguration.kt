@@ -136,14 +136,14 @@ class AuthCoreAutoConfiguration {
     ): VerificationAttemptRecorder = VerificationAttemptRecorder(verificationCodeRepository)
 
     /**
-     * Where the per-client limits find the client: the current request's address, with
-     * `X-Forwarded-For` only under `app.auth.telegram.trust-forwarded-headers`. A consumer's
-     * ClientAddressResolver bean replaces it (null outside a request — see its KDoc).
+     * Where the per-client limits find the client: the current request's remote address, null
+     * outside a request. `X-Forwarded-For` is not read here — the code-send limit never honoured it;
+     * `app.auth.telegram.trust-forwarded-headers` stays a Telegram-session setting
+     * (TelegramAuthController). A consumer's ClientAddressResolver bean replaces it.
      */
     @Bean
     @ConditionalOnMissingBean
-    fun clientAddressResolver(telegramProperties: TelegramAuthProperties): ClientAddressResolver =
-        RequestClientAddressResolver(telegramProperties.trustForwardedHeaders)
+    fun clientAddressResolver(): ClientAddressResolver = RequestClientAddressResolver()
 
     @Bean
     @ConditionalOnMissingBean

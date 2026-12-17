@@ -2,6 +2,7 @@ package kz.innlab.starter.authentication.controller
 
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import kz.innlab.starter.authentication.dto.TelegramInitResponse
 import kz.innlab.starter.authentication.dto.TelegramResendRequest
@@ -10,7 +11,9 @@ import kz.innlab.starter.authentication.dto.TelegramStatusResponse
 import kz.innlab.starter.authentication.dto.TelegramVerifyRequest
 import kz.innlab.starter.authentication.dto.TelegramVerifyResponse
 import kz.innlab.starter.authentication.service.TelegramAuthService
+import kz.innlab.starter.config.TelegramAuthProperties
 import kz.innlab.starter.shared.client.ClientAddressResolver
+import kz.innlab.starter.shared.client.ClientAddresses
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -27,15 +30,22 @@ import org.springframework.web.bind.annotation.RestController
 @ConditionalOnProperty(name = ["app.auth.telegram.enabled"], havingValue = "true")
 class TelegramAuthController(
     private val telegramAuthService: TelegramAuthService,
-    private val clientAddressResolver: ClientAddressResolver
+    private val clientAddressResolver: ClientAddressResolver,
+    private val telegramProperties: TelegramAuthProperties
 ) {
 
     @Operation(summary = "Initialize Telegram auth session", security = [])
     @PostMapping("/init")
-    fun initSession(): ResponseEntity<TelegramInitResponse> {
+    fun initSession(request: HttpServletRequest): ResponseEntity<TelegramInitResponse> {
         // The per-IP session limit and, later, the code the bot sends for this session are charged
-        // to this address; X-Forwarded-For counts only under trust-forwarded-headers (see the resolver).
-        val response = telegramAuthService.initSession(clientAddressResolver.current())
+        // to this address. X-Forwarded-For is client-controlled: it counts only under
+        // trust-forwarded-headers, behind a proxy that overwrites it; otherwise the resolver decides.
+        val forwarded = if (telegramProperties.trustForwardedHeaders) {
+            ClientAddresses.firstForwardedHop(request.getHeader("X-Forwarded-For"))
+        } else {
+            null
+        }
+        val response = telegramAuthService.initSession(forwarded ?: clientAddressResolver.current())
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
     }
 
