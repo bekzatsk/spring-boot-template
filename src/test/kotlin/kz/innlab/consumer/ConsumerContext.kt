@@ -2,6 +2,7 @@ package kz.innlab.consumer
 
 import com.google.firebase.FirebaseApp
 import kz.innlab.starter.AuthAutoConfiguration
+import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import org.mockito.Mockito.mock
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration
@@ -31,8 +32,18 @@ import org.springframework.context.ConfigurableApplicationContext
  * with 174 green tests. A consumer application lives in a different package and gets no such
  * backfill; this runner reproduces that position.
  */
-fun consumerContextRunner(vararg properties: String): WebApplicationContextRunner = baseRunner()
-    .withPropertyValues(*properties)
+fun consumerContextRunner(vararg properties: String): WebApplicationContextRunner =
+    baseRunner(AuthAutoConfiguration::class.java)
+        .withPropertyValues(*properties)
+
+/**
+ * The starter as it will look once the notification module is a separate artifact: the core
+ * configurations of [AuthAutoConfiguration] without [NOTIFICATION_CONFIGURATIONS], followed by
+ * [CoreDefaultsAutoConfiguration]. Proves the core runs on its own default ports.
+ */
+fun coreOnlyContextRunner(vararg properties: String): WebApplicationContextRunner =
+    baseRunner(CoreOnlyAutoConfiguration::class.java)
+        .withPropertyValues(*properties)
 
 /**
  * Firebase beans need a `FirebaseApp`, and the starter's own builds one from
@@ -43,7 +54,7 @@ fun consumerContextRunner(vararg properties: String): WebApplicationContextRunne
 fun WebApplicationContextRunner.withStubFirebaseApp(): WebApplicationContextRunner =
     withBean(FirebaseApp::class.java, { mock(FirebaseApp::class.java) })
 
-private fun baseRunner(): WebApplicationContextRunner = WebApplicationContextRunner()
+private fun baseRunner(starter: Class<*>): WebApplicationContextRunner = WebApplicationContextRunner()
     .withInitializer(
         ConfigDataApplicationContextInitializer()
             as ApplicationContextInitializer<ConfigurableApplicationContext>
@@ -62,6 +73,7 @@ private fun baseRunner(): WebApplicationContextRunner = WebApplicationContextRun
             ServletWebSecurityAutoConfiguration::class.java,
             SecurityFilterAutoConfiguration::class.java,
             WebMvcAutoConfiguration::class.java,
-            AuthAutoConfiguration::class.java
+            starter,
+            CoreDefaultsAutoConfiguration::class.java
         )
     )

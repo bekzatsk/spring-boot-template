@@ -38,6 +38,11 @@ import kz.innlab.starter.authentication.service.VerificationAttemptRecorder
 import kz.innlab.starter.authentication.service.VerificationCodeService
 import kz.innlab.starter.authentication.service.VerificationEmailMessages
 import kz.innlab.starter.authentication.service.EmailService
+import kz.innlab.starter.authentication.service.ConsoleEmailService
+import kz.innlab.starter.authentication.service.SmtpEmailService
+import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
+import org.springframework.mail.javamail.JavaMailSender
+import org.springframework.mail.javamail.JavaMailSenderImpl
 import kz.innlab.starter.notification.controller.MailController
 import kz.innlab.starter.notification.controller.NotificationController
 import kz.innlab.starter.notification.controller.TopicAdminController
@@ -58,6 +63,7 @@ import kz.innlab.starter.user.controller.UserController
 import kz.innlab.starter.user.repository.UserRepository
 import kz.innlab.starter.user.service.AdminUserService
 import kz.innlab.starter.user.service.RoleService
+import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.controller.AdminRoleController
 import kz.innlab.starter.user.service.UserService
 import org.assertj.core.api.Assertions.assertThat
@@ -187,6 +193,7 @@ class AutoConfigurationContractTest {
             MailService::class,
             PushService::class,
             RateLimiter::class,
+            DeviceRegistrationRevoker::class,
             // telegram is enabled by the shared test configuration
             TelegramBotService::class
         )
@@ -213,6 +220,32 @@ class AutoConfigurationContractTest {
                 assertThat(context.getBean(conventionalName(type))).isInstanceOf(type.java)
                 assertThat(context.getBeanNamesForType(type.java)).hasSize(1)
             }
+        }
+    }
+
+    /**
+     * Defaults of the core's ports, published by CoreDefaultsAutoConfiguration. They are visible
+     * only where nothing better exists — without the notification module, or with mail switched on
+     * but no notification mail service — so they are pinned from those contexts.
+     */
+    @Test
+    fun `core port defaults are registered under their conventional names`() {
+        coreOnlyContextRunner().run { context ->
+            listOf(NoOpDeviceRegistrationRevoker::class, ConsoleEmailService::class).forEach { type ->
+                assertThat(context.getBean(conventionalName(type))).isInstanceOf(type.java)
+                assertThat(context.getBeanNamesForType(type.java)).hasSize(1)
+            }
+        }
+        coreOnlyContextRunner("app.mail.enabled=true")
+            .withBean(JavaMailSender::class.java, { JavaMailSenderImpl() })
+            .run { context ->
+                assertThat(context.getBean(conventionalName(SmtpEmailService::class)))
+                    .isInstanceOf(SmtpEmailService::class.java)
+                assertThat(context.getBeanNamesForType(EmailService::class.java)).hasSize(1)
+            }
+        consumerContextRunner().run { context ->
+            assertThat(context.getBean(conventionalName(ConsoleEmailService::class)))
+                .isInstanceOf(ConsoleEmailService::class.java)
         }
     }
 

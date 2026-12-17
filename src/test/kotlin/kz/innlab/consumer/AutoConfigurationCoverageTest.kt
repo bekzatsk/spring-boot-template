@@ -1,11 +1,15 @@
 package kz.innlab.consumer
 
+import kz.innlab.starter.authentication.service.SmtpEmailService
+import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.core.type.classreading.MetadataReader
+import org.springframework.mail.javamail.JavaMailSender
+import org.springframework.mail.javamail.JavaMailSenderImpl
 import org.springframework.stereotype.Component
 
 /**
@@ -25,7 +29,7 @@ import org.springframework.stereotype.Component
 class AutoConfigurationCoverageTest {
 
     /** Every switch the starter has, turned on, so no conditional bean is out of scope. */
-    private fun maximalContext() = consumerContextRunner(
+    private val maximalProperties = arrayOf(
         "app.auth.cookie.enabled=true",
         "app.auth.local.enabled=true",
         "app.auth.google.enabled=true",
@@ -37,7 +41,9 @@ class AutoConfigurationCoverageTest {
         "app.firebase.enabled=true",
         "app.mail.enabled=true",
         "app.mail.smtp.host=localhost"
-    ).withStubFirebaseApp()
+    )
+
+    private fun maximalContext() = consumerContextRunner(*maximalProperties).withStubFirebaseApp()
 
     /**
      * Classes carrying a stereotype that the auto-configuration deliberately does not register.
@@ -87,6 +93,30 @@ class AutoConfigurationCoverageTest {
                     "annotated with a stereotype but never declared as a @Bean — invisible to a " +
                         "consumer application, and silent when injected through ObjectProvider"
                 )
+                .isEmpty()
+        }
+    }
+
+    /**
+     * Default implementations of the core's ports carry no stereotype, so the scan above does not
+     * see them. They must be beans when the notification module is absent, and must give way to
+     * the notification implementations when it is present.
+     */
+    private val coreDefaults = listOf(NoOpDeviceRegistrationRevoker::class.java, SmtpEmailService::class.java)
+
+    @Test
+    fun `core port defaults are beans without notification and give way to it`() {
+        coreOnlyContextRunner(*maximalProperties)
+            .withStubFirebaseApp()
+            .withBean(JavaMailSender::class.java, { JavaMailSenderImpl() })
+            .run { context ->
+                val missing = coreDefaults.filter { context.getBeanNamesForType(it).isEmpty() }
+                assertThat(missing.map { it.name }).describedAs("core default not registered").isEmpty()
+            }
+        maximalContext().run { context ->
+            val shadowing = coreDefaults.filter { context.getBeanNamesForType(it).isNotEmpty() }
+            assertThat(shadowing.map { it.name })
+                .describedAs("core default registered next to the notification implementation")
                 .isEmpty()
         }
     }
