@@ -3,7 +3,9 @@ package kz.innlab.starter
 import kz.innlab.starter.authentication.model.TelegramSessionStatus
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.authentication.repository.TelegramAuthSessionRepository
+import kz.innlab.starter.authentication.repository.VerificationCodeRepository
 import kz.innlab.starter.authentication.service.TelegramBotService
+import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
@@ -17,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -45,6 +48,15 @@ class TelegramAuthIntegrationTest {
     @Autowired
     private lateinit var telegramAuthSessionRepository: TelegramAuthSessionRepository
 
+    @Autowired
+    private lateinit var verificationCodeRepository: VerificationCodeRepository
+
+    @Autowired
+    private lateinit var rateLimiter: RateLimiter
+
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
+
     private val mapper = JsonMapper.builder().build()
 
     private val testTelegramUserId = 123456789L
@@ -55,6 +67,10 @@ class TelegramAuthIntegrationTest {
     fun cleanUp() {
         refreshTokenRepository.deleteAll()
         telegramAuthSessionRepository.deleteAll()
+        // Codes and the guessing budget are per Telegram user and outlive a test: the once-a-minute
+        // cooldown would refuse the next test's code.
+        verificationCodeRepository.deleteAll()
+        rateLimiter.reset("otp-verify:TELEGRAM_LOGIN:$testTelegramUserId")
         userRepository.deleteAll()
     }
 
@@ -74,13 +90,36 @@ class TelegramAuthIntegrationTest {
         return { capturedCode ?: error("telegramBotService.sendMessage was not called with a code") }
     }
 
-    /** Rewinds the server-side resend cooldown so a test can resend immediately. */
+    /**
+     * Rewinds the server-side resend cooldown so a test can resend immediately: the session's own
+     * and VerificationCodeService's once-a-minute one.
+     * The previous code's row stays: its creation time is moved back, as a minute of waiting would.
+     */
     private fun expireResendCooldown(sessionId: String) {
+        expireSessionCooldown(sessionId)
+        expireCodeCooldown()
+    }
+
+    private fun expireSessionCooldown(sessionId: String) {
         val session = telegramAuthSessionRepository.findBySessionId(sessionId)
             ?: error("Session $sessionId not found")
         session.codeSentAt = Instant.now().minusSeconds(61)
         telegramAuthSessionRepository.save(session)
     }
+
+    private fun expireCodeCooldown() {
+        val rewound = jdbcTemplate.update(
+            "UPDATE auth.verification_codes SET created_at = ? WHERE purpose = 'TELEGRAM_LOGIN'",
+            java.sql.Timestamp.from(Instant.now().minusSeconds(61))
+        )
+        check(rewound == 1) { "expected the previous code's row, found $rewound" }
+    }
+
+    private fun resend(sessionId: String) = mockMvc.perform(
+        post("/api/v1/auth/telegram/resend")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""{"sessionId": "$sessionId"}""")
+    )
 
     private fun simulateWebhookStart(sessionId: String) {
         val webhookBody = """
@@ -360,6 +399,48 @@ class TelegramAuthIntegrationTest {
                 .content("""{"sessionId": "$sessionId"}""")
         )
             .andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `a refused resend does not use up the resend limit`() {
+        captureCodeOnBotSend()
+        val sessionId = extractSessionId(
+            mockMvc.perform(post("/api/v1/auth/telegram/init").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated).andReturn().response.contentAsString
+        )
+        simulateWebhookStart(sessionId)
+
+        // The session's cooldown is over, the per-user code cooldown is not: no code is issued.
+        expireSessionCooldown(sessionId)
+        resend(sessionId).andExpect(status().isConflict)
+
+        // max-resends-per-session = 3, all of them still available.
+        repeat(3) {
+            expireResendCooldown(sessionId)
+            resend(sessionId).andExpect(status().isOk)
+        }
+        expireResendCooldown(sessionId)
+        resend(sessionId).andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `the resend limit is not kept in the in-memory rate limiter`() {
+        captureCodeOnBotSend()
+        val sessionId = extractSessionId(
+            mockMvc.perform(post("/api/v1/auth/telegram/init").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated).andReturn().response.contentAsString
+        )
+        simulateWebhookStart(sessionId)
+        repeat(3) {
+            expireResendCooldown(sessionId)
+            resend(sessionId).andExpect(status().isOk)
+        }
+
+        // Another instance or a restart starts with an empty limiter; the limit must still hold.
+        rateLimiter.reset("telegram-resend:$sessionId")
+
+        expireResendCooldown(sessionId)
+        resend(sessionId).andExpect(status().isConflict)
     }
 
     @Test

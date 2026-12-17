@@ -8,6 +8,7 @@ import jakarta.persistence.Table
 import kz.innlab.starter.shared.model.BaseEntity
 import org.hibernate.annotations.CreationTimestamp
 import java.time.Instant
+import java.util.UUID
 
 @Entity
 @Table(name = "telegram_auth_sessions", schema = "auth")
@@ -23,18 +24,21 @@ class TelegramAuthSession(
     @Column(nullable = false)
     var status: TelegramSessionStatus = TelegramSessionStatus.PENDING
 
-    @Column(name = "code_hash")
-    var codeHash: String? = null
+    /**
+     * The session's current code in VerificationCodeService (purpose TELEGRAM_LOGIN). The code,
+     * its attempt counter and its expiry live there, like every other one-time code.
+     */
+    @Column(name = "verification_id")
+    var verificationId: UUID? = null
 
-    @Column(nullable = false)
-    var attempts: Int = 0
-
-    @Column(name = "max_attempts", nullable = false)
-    var maxAttempts: Int = 3
-
+    /** When the current code was sent; the per-session resend cooldown counts from here. */
     @Column(name = "code_sent_at")
     var codeSentAt: Instant? = null
 
+    /**
+     * Codes resent in this session, against `max-resends-per-session`. In the database so the cap
+     * holds across instances and restarts; raised only once a code was actually issued.
+     */
     @Column(name = "resend_count", nullable = false)
     var resendCount: Int = 0
 

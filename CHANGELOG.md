@@ -26,6 +26,8 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   including a consumer's own DTOs.
 - `corsConfigurationSource` and `jwtAuthenticationConverter` are `@ConditionalOnMissingBean` and can
   be replaced.
+- `VerificationPurpose.TELEGRAM_LOGIN`; `VerificationCodeService.createCodeForClient` (charges the
+  per-client send limit to a given address — for sends a webhook triggers) and `attemptsLeft`.
 
 ### Fixed
 
@@ -41,6 +43,10 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 - `NotificationService.sendToTopic` accepted unknown topics when called directly (only the controller
   checked).
 - The Telegram Bot API client had no timeouts.
+- Telegram login codes bypassed the limits of every other channel: the cross-code guessing budget
+  (`app.auth.rate-limit.otp-verify`), the send limits per client and per purpose, and attempts
+  recorded outside the caller's transaction. A code that passed while the sign-in then failed
+  stayed usable.
 
 ### Changed
 
@@ -63,6 +69,27 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `NotificationService`, `TopicService`, `SmtpMailService`. Bean names are unchanged.
 - Rules that were copied across services now live on `User`: `changePassword`, `markEmailVerified`,
   `replaceRoles`, `dropUnprovenCredentials`.
+- **Telegram login codes live in `VerificationCodeService`** (purpose `TELEGRAM_LOGIN`, identifier
+  the Telegram user id; length, lifetime, attempt limit and dev code from `app.auth.telegram.*`).
+  `TelegramAuthSession` keeps the session state, `verificationId` and the resend count; migration
+  `V21` adds `verification_id` and drops `code_hash`, `attempts`, `max_attempts` from
+  `telegram_auth_sessions`. A session waiting for its code during the upgrade answers
+  `CODE_NOT_SENT` until a resend. URLs, JSON and the error codes of `TelegramVerifyResponse` are
+  unchanged; what differs:
+  - a spent guessing budget answers `MAX_ATTEMPTS` (429), even for the right code;
+  - `/resend` may answer 429 with `Retry-After` when a send limit is spent;
+  - one code per Telegram user a minute: a second session started within a minute gets
+    "too many requests" in the bot and stays pending (`/start` it again later), and a newer
+    session's code replaces the older session's;
+  - the bot start's send counts against the address that opened the session;
+  - a resend refused by the cooldown or a send limit no longer counts against
+    `max-resends-per-session` (the cap stays in the database).
+- `VerificationCodeService.createCode` and `verifyCode` no longer mark the caller's transaction
+  rollback-only when they refuse (cooldown, send limit, wrong code, budget): a caller may catch the
+  refusal. Callers that let it propagate roll back as before. The cooldown is thrown as
+  `VerificationCodeService.CodeCooldownException`, an `IllegalStateException` (409, as before).
+- Constructor changes: `VerificationCodeService` (`TelegramAuthProperties`), `TelegramAuthService`
+  (`VerificationCodeService` instead of `PasswordEncoder`).
 
 ## 0.2.1
 

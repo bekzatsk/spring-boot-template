@@ -53,6 +53,17 @@ interface VerificationCodeRepository : JpaRepository<VerificationCode, UUID> {
         @Param("maxAttempts") maxAttempts: Int
     ): Int
 
+    /**
+     * Attempts made on a code that can still be redeemed; null when it is unknown, used or
+     * expired. A scalar query, so it reads the committed counter rather than an entity the
+     * caller's persistence context loaded before the increment.
+     */
+    @Query("""
+        SELECT vc.attempts FROM VerificationCode vc
+        WHERE vc.id = :id AND vc.used = false AND vc.expiresAt > :now
+    """)
+    fun findActiveAttempts(@Param("id") id: UUID, @Param("now") now: Instant): Int?
+
     fun findByGatewayRequestId(gatewayRequestId: String): VerificationCode?
 
     @Modifying

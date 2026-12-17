@@ -13,5 +13,11 @@ enum class VerificationPurpose {
     PHONE_LOGIN,
 
     /** Re-authentication before an identity change, for accounts without a password. */
-    REAUTH
+    REAUTH,
+
+    /**
+     * Telegram bot login. The identifier is the Telegram user id; length, lifetime, attempt limit
+     * and dev code come from `app.auth.telegram.*`.
+     */
+    TELEGRAM_LOGIN
 }

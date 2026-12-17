@@ -3,7 +3,9 @@ package kz.innlab.starter
 import kz.innlab.starter.authentication.model.TelegramSessionStatus
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.authentication.repository.TelegramAuthSessionRepository
+import kz.innlab.starter.authentication.repository.VerificationCodeRepository
 import kz.innlab.starter.authentication.service.TelegramBotService
+import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
@@ -47,6 +49,12 @@ class TelegramRequirePhoneIntegrationTest {
     @Autowired
     private lateinit var telegramAuthSessionRepository: TelegramAuthSessionRepository
 
+    @Autowired
+    private lateinit var verificationCodeRepository: VerificationCodeRepository
+
+    @Autowired
+    private lateinit var rateLimiter: RateLimiter
+
     private val mapper = JsonMapper.builder().build()
 
     private val telegramUserId = 555000111L
@@ -58,6 +66,10 @@ class TelegramRequirePhoneIntegrationTest {
     fun cleanUp() {
         refreshTokenRepository.deleteAll()
         telegramAuthSessionRepository.deleteAll()
+        // Codes and the guessing budget are per Telegram user and outlive a test: the once-a-minute
+        // cooldown would refuse the next test's code.
+        verificationCodeRepository.deleteAll()
+        rateLimiter.reset("otp-verify:TELEGRAM_LOGIN:$telegramUserId")
         userRepository.deleteAll()
     }
 
