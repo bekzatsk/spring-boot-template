@@ -39,6 +39,14 @@ Bump version refs in `INSTALL_INSTRUCTION.md`:
 sed -i '' 's/0\.0\.PREV/0.0.X/g' INSTALL_INSTRUCTION.md
 ```
 
+To see exactly what would be published without sending anything, stage the bundle locally. An
+empty settings file leaves the plugin no credentials, so nothing can be uploaded by mistake:
+```bash
+printf '<settings/>\n' > /tmp/empty-settings.xml
+./mvnw -s /tmp/empty-settings.xml -P release clean deploy -DskipTests -Dgpg.skip -DskipUpload=true
+find target/central-deferred -name '*.jar' -o -name '*.pom'   # parent pom + the two starters; no demo-app
+```
+
 ### 2. Environment
 
 ```bash
