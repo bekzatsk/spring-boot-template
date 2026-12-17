@@ -1,7 +1,6 @@
 package kz.innlab.starter.authentication.service
 
 import kz.innlab.starter.config.MailProperties
-import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -32,7 +31,7 @@ class SmtpEmailServiceLoggingTest {
 
     @Test
     fun `a rejected send does not log the recipient address or the code`(output: CapturedOutput) {
-        val service = SmtpEmailService(rejectingSender, MailProperties(), AfterCommitRunner(), plainTextMessages)
+        val service = SmtpEmailService(rejectingSender, MailProperties(), plainTextMessages)
 
         service.sendCode("victim.person@example.org", "573920", "EMAIL_LOGIN")
 

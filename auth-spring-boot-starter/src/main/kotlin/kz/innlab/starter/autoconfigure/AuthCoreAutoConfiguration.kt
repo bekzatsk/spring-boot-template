@@ -17,9 +17,12 @@ import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.authentication.repository.VerificationCodeRepository
 import kz.innlab.starter.authentication.service.AccountManagementService
 import kz.innlab.starter.authentication.service.AuthTokenIssuer
+import kz.innlab.starter.authentication.service.CodeDispatcher
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.OtpDeliveryChannel
 import kz.innlab.starter.authentication.service.OtpDeliveryService
+import kz.innlab.starter.authentication.service.PasswordRecoveryService
+import kz.innlab.starter.authentication.service.ReauthenticationService
 import kz.innlab.starter.authentication.service.RefreshTokenFamilyRevoker
 import kz.innlab.starter.authentication.service.RefreshTokenService
 import kz.innlab.starter.authentication.service.SmsService
@@ -194,22 +197,62 @@ class AuthCoreAutoConfiguration {
         ): TelegramGatewayCallbackController = TelegramGatewayCallbackController(properties, reportService, objectMapper)
     }
 
+    /**
+     * The one way codes reach [EmailService] and [OtpDeliveryService]: after commit, in the
+     * background where the answer must not depend on it, failures logged (see its KDoc).
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    fun codeDispatcher(
+        emailService: EmailService,
+        otpDeliveryService: OtpDeliveryService,
+        afterCommitRunner: AfterCommitRunner,
+        @Qualifier(AsyncConfig.STARTER_EXECUTOR) codeSendExecutor: Executor
+    ): CodeDispatcher = CodeDispatcher(emailService, otpDeliveryService, afterCommitRunner, codeSendExecutor)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun reauthenticationService(
+        userRepository: UserRepository,
+        verificationCodeService: VerificationCodeService,
+        codeDispatcher: CodeDispatcher,
+        passwordEncoder: PasswordEncoder,
+        rateLimiter: RateLimiter,
+        rateLimitProperties: RateLimitProperties
+    ): ReauthenticationService = ReauthenticationService(
+        userRepository, verificationCodeService, codeDispatcher, passwordEncoder, rateLimiter, rateLimitProperties
+    )
+
+    /** Core, not LocalAuth: the deprecated delegates on [AccountManagementService] need it. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun passwordRecoveryService(
+        userRepository: UserRepository,
+        verificationCodeService: VerificationCodeService,
+        codeDispatcher: CodeDispatcher,
+        passwordEncoder: PasswordEncoder,
+        refreshTokenRevoker: RefreshTokenRevoker,
+        rateLimiter: RateLimiter,
+        domainEvents: DomainEvents
+    ): PasswordRecoveryService = PasswordRecoveryService(
+        userRepository, verificationCodeService, codeDispatcher, passwordEncoder,
+        refreshTokenRevoker, rateLimiter, domainEvents
+    )
+
     @Bean
     @ConditionalOnMissingBean
     fun accountManagementService(
         userRepository: UserRepository,
         verificationCodeService: VerificationCodeService,
-        emailService: EmailService,
-        otpDeliveryService: OtpDeliveryService,
+        codeDispatcher: CodeDispatcher,
         passwordEncoder: PasswordEncoder,
         refreshTokenRevoker: RefreshTokenRevoker,
-        rateLimiter: RateLimiter,
-        rateLimitProperties: RateLimitProperties,
         domainEvents: DomainEvents,
-        @Qualifier(AsyncConfig.STARTER_EXECUTOR) codeSendExecutor: Executor
+        reauthenticationService: ReauthenticationService,
+        passwordRecoveryService: PasswordRecoveryService
     ): AccountManagementService = AccountManagementService(
-        userRepository, verificationCodeService, emailService, otpDeliveryService,
-        passwordEncoder, refreshTokenRevoker, rateLimiter, rateLimitProperties, domainEvents, codeSendExecutor
+        userRepository, verificationCodeService, codeDispatcher, passwordEncoder,
+        refreshTokenRevoker, domainEvents, reauthenticationService, passwordRecoveryService
     )
 
     // --- web layer ---
@@ -268,6 +311,7 @@ class AuthCoreAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     fun accountManagementController(
-        accountManagementService: AccountManagementService
-    ): AccountManagementController = AccountManagementController(accountManagementService)
+        accountManagementService: AccountManagementService,
+        reauthenticationService: ReauthenticationService
+    ): AccountManagementController = AccountManagementController(accountManagementService, reauthenticationService)
 }

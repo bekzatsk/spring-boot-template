@@ -351,6 +351,13 @@ class MyServicesConfig {
 }
 ```
 
+The starter calls both only through `CodeDispatcher`: after the transaction that issued the code
+has committed, outside any transaction, and off the request thread in the flows that must answer
+alike for unknown addresses (password reset, verification resend). Your implementation may send
+synchronously and may throw: the dispatcher logs the exception class and the request still succeeds,
+so a provider outage never turns into a 500. Do not defer the send yourself (see the `EmailService`
+KDoc).
+
 Similarly, `PushService` and `MailService` (both in `notification-spring-boot-starter`) can be
 overridden.
 

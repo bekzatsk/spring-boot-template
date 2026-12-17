@@ -10,8 +10,8 @@ import kz.innlab.starter.authentication.dto.LocalRegisterRequest
 import kz.innlab.starter.authentication.dto.ResendEmailVerificationRequest
 import kz.innlab.starter.authentication.dto.ResetPasswordRequest
 import kz.innlab.starter.authentication.dto.VerifyEmailRequest
-import kz.innlab.starter.authentication.service.AccountManagementService
 import kz.innlab.starter.authentication.service.LocalAuthService
+import kz.innlab.starter.authentication.service.PasswordRecoveryService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController
 @ConditionalOnProperty(name = ["app.auth.local.enabled"], havingValue = "true", matchIfMissing = true)
 class LocalAuthController(
     private val localAuthService: LocalAuthService,
-    private val accountManagementService: AccountManagementService
+    private val passwordRecoveryService: PasswordRecoveryService
 ) {
 
     @Operation(summary = "Register with email and password", security = [])
@@ -46,28 +46,28 @@ class LocalAuthController(
     @Operation(summary = "Request password reset verification code", security = [])
     @PostMapping("/forgot-password")
     fun forgotPassword(@Valid @RequestBody request: ForgotPasswordRequest): ResponseEntity<Map<String, Any>> {
-        val verificationId = accountManagementService.requestPasswordReset(request.email)
+        val verificationId = passwordRecoveryService.requestPasswordReset(request.email)
         return ResponseEntity.accepted().body(mapOf("verificationId" to verificationId))
     }
 
     @Operation(summary = "Reset password with verification code", security = [])
     @PostMapping("/reset-password")
     fun resetPassword(@Valid @RequestBody request: ResetPasswordRequest): ResponseEntity<Void> {
-        accountManagementService.resetPassword(request.verificationId, request.email, request.code, request.newPassword)
+        passwordRecoveryService.resetPassword(request.verificationId, request.email, request.code, request.newPassword)
         return ResponseEntity.ok().build()
     }
 
     @Operation(summary = "Verify email with the code sent at registration", security = [])
     @PostMapping("/verify-email")
     fun verifyEmail(@Valid @RequestBody request: VerifyEmailRequest): ResponseEntity<Void> {
-        accountManagementService.verifyEmail(request.email, request.verificationId, request.code)
+        passwordRecoveryService.verifyEmail(request.email, request.verificationId, request.code)
         return ResponseEntity.ok().build()
     }
 
     @Operation(summary = "Resend the email-verification code", security = [])
     @PostMapping("/verify-email/resend")
     fun resendEmailVerification(@Valid @RequestBody request: ResendEmailVerificationRequest): ResponseEntity<Map<String, Any>> {
-        val verificationId = accountManagementService.resendEmailVerification(request.email)
+        val verificationId = passwordRecoveryService.resendEmailVerification(request.email)
         return ResponseEntity.accepted().body(mapOf("verificationId" to verificationId))
     }
 }

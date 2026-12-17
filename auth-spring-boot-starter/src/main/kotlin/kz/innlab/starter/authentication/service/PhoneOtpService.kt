@@ -3,7 +3,6 @@ package kz.innlab.starter.authentication.service
 import kz.innlab.starter.authentication.dto.AuthResponse
 import kz.innlab.starter.authentication.dto.OtpSendResult
 import kz.innlab.starter.authentication.model.VerificationPurpose
-import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.shared.util.normalizeToE164
 import kz.innlab.starter.user.service.UserService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -15,10 +14,9 @@ import java.util.UUID
 @ConditionalOnProperty(name = ["app.auth.phone.enabled"], havingValue = "true", matchIfMissing = true)
 class PhoneOtpService(
     private val verificationCodeService: VerificationCodeService,
-    private val otpDeliveryService: OtpDeliveryService,
+    private val codeDispatcher: CodeDispatcher,
     private val userService: UserService,
-    private val authTokenIssuer: AuthTokenIssuer,
-    private val afterCommitRunner: AfterCommitRunner
+    private val authTokenIssuer: AuthTokenIssuer
 ) {
 
     /**
@@ -36,8 +34,8 @@ class PhoneOtpService(
         val phoneE164 = normalizeToE164(rawPhone)
         val issued = verificationCodeService.createCode(phoneE164, VerificationPurpose.PHONE_LOGIN)
 
-        // Deferred to after commit: the SMS provider HTTP call must not hold the DB transaction open.
-        afterCommitRunner.run { otpDeliveryService.sendCode(phoneE164, issued.code, issued.verificationId) }
+        // After commit: the SMS provider HTTP call must not hold the DB transaction open.
+        codeDispatcher.sendPhone(phoneE164, issued.code, issued.verificationId)
 
         return OtpSendResult(
             verificationId = issued.verificationId,
