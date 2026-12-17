@@ -192,7 +192,7 @@ Declare your own `@Bean` — starter's default backs off automatically.
 | **DeviceRegistrationRevoker** | `revokeAllFor(userId)` | `deviceTokenService` with notification (`@Fallback`), else `NoOpDeviceRegistrationRevoker`. |
 | **AuthorizationRulesCustomizer** | `customize(rules: AuthorizeHttpRequestsDsl)` — URL rules after the admin rules, before every `permitAll` | none in the core; notification registers `notificationAuthorizationRules`. |
 | **MailService** ⁿ | `send(...)`, `sendEmail(...)` | `ConsoleMailService` / `SmtpMailService` / `ExternalMailService` by config. |
-| **PushService** ⁿ | `sendToToken/​sendMulticast/​sendToTopic/​subscribeToTopic` | `FirebasePushService` when `app.firebase.enabled=true`. |
+| **PushService** ⁿ | `sendToToken/​sendMulticast/​sendToTopic/​subscribeToTopic` | `FirebasePushService` when `app.firebase.enabled=true`. A single send reports a dead target by throwing `StalePushTargetException`; multicast returns them. |
 | **TelegramBotService** | `sendMessage(chatId, text)`, `requestContact(chatId, text, buttonText)`, `sendMessageRemovingKeyboard(chatId, text)` | console default. |
 
 ```kotlin

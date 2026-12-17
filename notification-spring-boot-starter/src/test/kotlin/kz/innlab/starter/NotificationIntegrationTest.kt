@@ -14,6 +14,7 @@ import kz.innlab.starter.notification.repository.NotificationHistoryRepository
 import kz.innlab.starter.notification.repository.NotificationTopicRepository
 import kz.innlab.starter.notification.service.PushService
 import kz.innlab.starter.notification.service.PushTarget
+import kz.innlab.starter.notification.service.StalePushTargetException
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
@@ -21,6 +22,7 @@ import kz.innlab.starter.user.repository.UserRepository
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.until
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.anyList
@@ -603,5 +605,44 @@ class NotificationIntegrationTest {
         ).andExpect(status().isBadRequest)
 
         verify(pushService, never()).subscribeToTopic(anyList(), anyString())
+    }
+
+    // --- Stale targets reported through the port ---
+
+    @Test
+    fun `a single send to a stale target removes the token and records FAILED`() {
+        registerDeviceToken("dead-token", "device-1")
+        registerDeviceToken("live-token", "device-2")
+        `when`(pushService.sendToToken(anyString(), anyString(), anyString(), anyMap()))
+            .thenThrow(StalePushTargetException("dead-token"))
+
+        mockMvc.perform(
+            post("/api/v1/notifications/send/token")
+                .header("Authorization", authHeader())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"token": "dead-token", "title": "T", "body": "B"}""")
+        ).andExpect(status().isAccepted)
+
+        awaitDispatched()
+        assertEquals(NotificationStatus.FAILED, notificationHistoryRepository.findAll().single().status)
+        assertEquals(listOf("live-token"), deviceTokenRepository.findAll().map { it.fcmToken })
+    }
+
+    @Test
+    fun `a single send that fails for another reason keeps the token`() {
+        registerDeviceToken("live-token", "device-1")
+        `when`(pushService.sendToToken(anyString(), anyString(), anyString(), anyMap()))
+            .thenThrow(IllegalStateException("provider unavailable"))
+
+        mockMvc.perform(
+            post("/api/v1/notifications/send/token")
+                .header("Authorization", authHeader())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"token": "live-token", "title": "T", "body": "B"}""")
+        ).andExpect(status().isAccepted)
+
+        awaitDispatched()
+        assertEquals(NotificationStatus.FAILED, notificationHistoryRepository.findAll().single().status)
+        assertEquals(listOf("live-token"), deviceTokenRepository.findAll().map { it.fcmToken })
     }
 }

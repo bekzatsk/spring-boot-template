@@ -22,13 +22,14 @@ class FirebasePushService : PushService {
     // value, not a new spelling of the token. Registrations that hold an FID go through sendToFid.
     @Suppress("DEPRECATION")
     override fun sendToToken(token: String, title: String, body: String, data: Map<String, String>): String? =
-        send(Message.builder().setToken(token), title, body, data, "token")
+        send(Message.builder().setToken(token), token, title, body, data, "token")
 
     override fun sendToFid(fid: String, title: String, body: String, data: Map<String, String>): String? =
-        send(Message.builder().setFid(fid), title, body, data, "FID")
+        send(Message.builder().setFid(fid), fid, title, body, data, "FID")
 
     private fun send(
         builder: Message.Builder,
+        target: String,
         title: String,
         body: String,
         data: Map<String, String>,
@@ -47,7 +48,7 @@ class FirebasePushService : PushService {
             when (e.messagingErrorCode) {
                 MessagingErrorCode.UNREGISTERED, MessagingErrorCode.INVALID_ARGUMENT -> {
                     logger.warn("Stale FCM {} detected: {}", targetKind, e.messagingErrorCode)
-                    throw e
+                    throw StalePushTargetException(target, e)
                 }
                 else -> {
                     logger.error("FCM send failed: {}", e.messagingErrorCode, e)

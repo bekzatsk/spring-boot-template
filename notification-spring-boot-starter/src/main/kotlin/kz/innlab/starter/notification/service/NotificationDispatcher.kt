@@ -1,7 +1,5 @@
 package kz.innlab.starter.notification.service
 
-import com.google.firebase.messaging.FirebaseMessagingException
-import com.google.firebase.messaging.MessagingErrorCode
 import kz.innlab.starter.notification.model.NotificationHistory
 import kz.innlab.starter.notification.model.NotificationStatus
 import kz.innlab.starter.notification.model.PushTargetType
@@ -43,14 +41,12 @@ class NotificationDispatcher(
                 PushTargetType.FID -> pushService.sendToFid(target.value, title, body, data)
             }
             history.status = NotificationStatus.SENT
+        } catch (e: StalePushTargetException) {
+            logger.warn("Notification {} not delivered: {}", historyId, e.message)
+            history.status = NotificationStatus.FAILED
+            deviceTokenService.cleanupStaleTokens(listOf(e.target))
         } catch (e: Exception) {
             logger.error("Failed to dispatch notification {}: {}", historyId, e.message)
-            if (e is FirebaseMessagingException) {
-                val errorCode = e.messagingErrorCode
-                if (errorCode == MessagingErrorCode.UNREGISTERED || errorCode == MessagingErrorCode.INVALID_ARGUMENT) {
-                    deviceTokenService.cleanupStaleTokens(listOf(target.value))
-                }
-            }
             history.status = NotificationStatus.FAILED
         } finally {
             saveQuietly(history)
