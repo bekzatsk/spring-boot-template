@@ -243,3 +243,27 @@ class DomainEventPublisherOverrideTest {
             }
     }
 }
+
+/** SecurityConfig's helpers are replaceable; the chain uses the consumer's bean, not its own. */
+class SecurityHelperOverrideTest {
+
+    @Test
+    fun `a consumer CORS source and JWT converter replace the starter's`() {
+        val cors = org.springframework.web.cors.UrlBasedCorsConfigurationSource()
+        val converter = org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter()
+        consumerContextRunner()
+            .withBean("corsConfigurationSource", org.springframework.web.cors.CorsConfigurationSource::class.java, { cors })
+            .withBean(
+                "consumerJwtConverter",
+                org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter::class.java,
+                { converter }
+            )
+            .run {
+                assertThat(it).hasNotFailed()
+                assertThat(it.getBean("corsConfigurationSource")).isSameAs(cors)
+                assertThat(it).hasSingleBean(
+                    org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter::class.java
+                )
+            }
+    }
+}

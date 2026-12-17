@@ -1,5 +1,7 @@
 package kz.innlab.starter.config
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.beans.factory.annotation.Qualifier
 import kz.innlab.starter.authentication.cookie.AccessTokenCookieFilter
 import kz.innlab.starter.authentication.filter.ApiAccessDeniedHandler
 import kz.innlab.starter.authentication.filter.ApiAuthenticationEntryPoint
@@ -52,7 +54,11 @@ class SecurityConfig(
     @Bean
     @Order(100)
     @ConditionalOnProperty(name = ["app.auth.security.enabled"], havingValue = "true", matchIfMissing = true)
-    fun authSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+    fun authSecurityFilterChain(
+        http: HttpSecurity,
+        @Qualifier("corsConfigurationSource") corsConfigurationSource: CorsConfigurationSource,
+        jwtAuthenticationConverter: JwtAuthenticationConverter
+    ): SecurityFilterChain {
         http {
             csrf {
                 if (authCookieProperties.enabled) {
@@ -91,7 +97,7 @@ class SecurityConfig(
                 sessionCreationPolicy = SessionCreationPolicy.STATELESS
             }
             cors {
-                configurationSource = corsConfigurationSource()
+                configurationSource = corsConfigurationSource
             }
             authorizeHttpRequests {
                 authorize(HttpMethod.OPTIONS, "/**", permitAll)
@@ -131,7 +137,7 @@ class SecurityConfig(
             oauth2ResourceServer {
                 jwt {
                     jwtDecoder = this@SecurityConfig.jwtDecoder
-                    jwtAuthenticationConverter = jwtAuthenticationConverter()
+                    this.jwtAuthenticationConverter = jwtAuthenticationConverter
                 }
                 authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
                 accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
@@ -151,7 +157,12 @@ class SecurityConfig(
         return http.build()
     }
 
+    /**
+     * Replaceable by name, not by type: Spring MVC's HandlerMappingIntrospector is itself a
+     * CorsConfigurationSource, so a type condition would always find a bean and skip this one.
+     */
     @Bean
+    @ConditionalOnMissingBean(name = ["corsConfigurationSource"])
     fun corsConfigurationSource(): CorsConfigurationSource {
         val configuration = CorsConfiguration()
         configuration.allowedOrigins = corsProperties.allowedOrigins
@@ -164,7 +175,9 @@ class SecurityConfig(
         return source
     }
 
+    /** Maps the `roles` claim to `ROLE_*` authorities; declare a bean of this type to map others. */
     @Bean
+    @ConditionalOnMissingBean
     fun jwtAuthenticationConverter(): JwtAuthenticationConverter {
         val grantedAuthoritiesConverter = JwtGrantedAuthoritiesConverter()
         grantedAuthoritiesConverter.setAuthoritiesClaimName("roles")

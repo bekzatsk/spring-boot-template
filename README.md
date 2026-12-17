@@ -416,6 +416,84 @@ with `ttl-seconds` **below the phone code lifetime (300 s)** — the application
 otherwise. An application's own channel is any `OtpDeliveryChannel` bean, used
 under its `name`; one named `sms` or `whatsapp` replaces the built-in one.
 
+### Domain Events and Message Brokers (Kafka, RabbitMQ, Redis)
+
+The starters bring no broker client. Each place where work can leave the process is a port, a
+Kotlin `fun interface` with an in-process default declared `@ConditionalOnMissingBean`. To move that
+work to a broker, declare your own bean of the port's type. The default then steps aside, and the
+starter keeps calling the port without knowing which broker is behind it.
+
+| Port | What goes through it | Default | Worker your listener calls |
+|---|---|---|---|
+| `DomainEventPublisher` (core) | `user.registered`, `user.deleted`, `user.password-changed`, `user.contact-changed`, `user.roles-changed` | Spring `ApplicationEventPublisher` (`@EventListener`) | — |
+| `PushJobPublisher` (notification) | single, multicast and topic push (`PushJob`) | `@Async` on `authStarterTaskExecutor` | `NotificationDispatcher.dispatch(job)` |
+| `MailJobPublisher` (notification, SMTP) | tracked mail from `/api/v1/mail/send` and `MailService.sendEmail` (`MailJob`) | `@Async` on `authStarterTaskExecutor`, with retries | `MailDispatcher.dispatch(job)` |
+
+Every port is called **after the transaction commits**, so a broker never receives an event or a job
+for a rolled-back change, and broker I/O never runs inside a database transaction. A
+`DomainEventPublisher` that throws is logged and does not fail the request. Delivery is therefore
+at-most-once. If you must not lose an event, write it to an outbox table in your own transaction and
+relay it from there.
+
+Events carry ids, never email addresses or phone numbers: a broker keeps messages for days. Load the
+user by `userId` when you need the details.
+
+Listening in-process, no broker:
+
+```kotlin
+@Component
+class WelcomeMail(private val userService: UserService, private val mailService: MailService) {
+    @Async
+    @EventListener
+    fun on(event: UserRegisteredEvent) {
+        val user = userService.findById(event.userId)
+        if (user.email.isNotBlank()) mailService.send(user.email, "Welcome", "Glad you are here")
+    }
+}
+```
+
+Events reach listeners after commit, outside any transaction. Use `@EventListener`:
+`@TransactionalEventListener` would never fire.
+
+Sending events and heavy push to Kafka:
+
+```kotlin
+@Configuration
+class BrokerConfig {
+    @Bean
+    fun domainEventPublisher(kafka: KafkaTemplate<String, Any>) =
+        DomainEventPublisher { kafka.send("auth-events", it.eventId.toString(), it) }
+
+    @Bean
+    fun pushJobPublisher(kafka: KafkaTemplate<String, Any>) =
+        PushJobPublisher { kafka.send("push-jobs", it.historyId.toString(), it) }
+}
+
+@Component
+class PushJobWorker(private val dispatcher: NotificationDispatcher) {
+    @KafkaListener(topics = ["push-jobs"])
+    fun on(job: PushJob) = dispatcher.dispatch(job)
+}
+```
+
+RabbitMQ (`RabbitTemplate.convertAndSend`) and Redis Streams (`StreamOperations.add`) plug in the
+same way. `PushJob` is a sealed type serialized with a `kind` property, so Jackson reads every
+variant back. `MailJob` carries attachment bytes. Over a broker with a message size limit (Kafka:
+about 1 MB by default), store large attachments elsewhere and send a reference.
+
+### Registration Policy
+
+Every self sign-up path (email + password, Google, Apple, phone, email OTP, Telegram) asks the
+`RegistrationPolicy` bean before it creates an account. The default follows
+`app.auth.registration.enabled`. Replace it for invite-only sign-up or an email-domain allow-list:
+
+```kotlin
+@Bean
+fun registrationPolicy() = RegistrationPolicy { _, email ->
+    if (email == null || !email.endsWith("@example.com")) throw IllegalStateException("Invite only")
+}
+```
+
 ### Adding Your Own Secured Endpoints
 
 The starter configures Spring Security with JWT. Your endpoints are secured by default. To allow

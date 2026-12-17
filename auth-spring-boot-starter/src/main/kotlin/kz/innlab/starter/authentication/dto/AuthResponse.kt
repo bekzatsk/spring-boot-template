@@ -10,4 +10,8 @@ data class AuthResponse(
     val requiredActions: List<String> = emptyList(),
     /** Present only on register when email verification is pending — pass to POST /verify-email. */
     val verificationId: UUID? = null
-)
+) : IssuesAuthTokens {
+    override fun accessTokenForCookie(): String = accessToken
+    override fun refreshTokenForCookie(): String = refreshToken
+    override fun withoutTokens(): Any = mapOf("requiredActions" to requiredActions)
+}
