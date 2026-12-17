@@ -86,3 +86,34 @@ class NotificationConditionalBeanContractTest {
         }
     }
 }
+
+/** The broker seams of the notification module: a consumer's publisher replaces the in-process one. */
+class NotificationJobPublisherOverrideTest {
+
+    @Test
+    fun `a consumer push job publisher replaces the async default`() {
+        val consumerPublisher = kz.innlab.starter.notification.service.PushJobPublisher { }
+        consumerContextRunner()
+            .withBean("brokerPushJobPublisher", kz.innlab.starter.notification.service.PushJobPublisher::class.java, { consumerPublisher })
+            .run {
+                assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.PushJobPublisher::class.java)
+                assertThat(it).doesNotHaveBean(kz.innlab.starter.notification.service.AsyncPushJobPublisher::class.java)
+            }
+    }
+
+    @Test
+    fun `mail job publisher exists only with SMTP mail and gives way to a consumer one`() {
+        consumerContextRunner("app.mail.enabled=true")
+            .run { assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.AsyncMailJobPublisher::class.java) }
+        consumerContextRunner("app.mail.enabled=false")
+            .run { assertThat(it).doesNotHaveBean(kz.innlab.starter.notification.service.MailJobPublisher::class.java) }
+
+        val consumerPublisher = kz.innlab.starter.notification.service.MailJobPublisher { }
+        consumerContextRunner("app.mail.enabled=true")
+            .withBean("brokerMailJobPublisher", kz.innlab.starter.notification.service.MailJobPublisher::class.java, { consumerPublisher })
+            .run {
+                assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.MailJobPublisher::class.java)
+                assertThat(it.getBean(kz.innlab.starter.notification.service.SmtpMailService::class.java)).isNotNull
+            }
+    }
+}

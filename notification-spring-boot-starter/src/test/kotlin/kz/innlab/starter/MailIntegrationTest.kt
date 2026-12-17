@@ -3,6 +3,8 @@ package kz.innlab.starter
 import jakarta.mail.internet.MimeMessage
 import jakarta.mail.Message
 import com.icegreen.greenmail.util.GreenMail
+import kz.innlab.starter.notification.service.EmailAttachment
+import kz.innlab.starter.notification.service.MailService
 import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetupTest
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
@@ -79,6 +81,9 @@ class MailIntegrationTest {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
+
+    @Autowired
+    private lateinit var mailService: MailService
 
     @Autowired
     private lateinit var userRepository: UserRepository
@@ -205,6 +210,23 @@ class MailIntegrationTest {
         val messages = greenMail.receivedMessages
         assert(messages.isNotEmpty()) { "Expected at least one received message" }
         assert(messages[0].subject == "HTML Test")
+    }
+
+    /** MailService.send used to drop htmlBody and attachments over SMTP and send the text alone. */
+    @Test
+    fun `direct send over SMTP keeps the HTML part and the attachments`() {
+        mailService.send(
+            to = "recipient@example.com",
+            subject = "Direct",
+            textBody = "plain",
+            htmlBody = "<b>rich</b>",
+            attachments = listOf(EmailAttachment("report.txt", "text/plain", "data".toByteArray()))
+        )
+
+        assert(greenMail.receivedMessages.size == 1)
+        val raw = GreenMailUtil.getWholeMessage(greenMail.receivedMessages[0])
+        assert("<b>rich</b>" in raw) { "HTML part missing" }
+        assert("report.txt" in raw) { "attachment missing" }
     }
 
     @Test
