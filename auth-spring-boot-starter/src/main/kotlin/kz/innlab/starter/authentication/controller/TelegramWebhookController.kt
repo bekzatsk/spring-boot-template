@@ -3,7 +3,7 @@ package kz.innlab.starter.authentication.controller
 import java.security.MessageDigest
 import io.swagger.v3.oas.annotations.Hidden
 import kz.innlab.starter.authentication.dto.TelegramUpdate
-import kz.innlab.starter.authentication.service.TelegramAuthService
+import kz.innlab.starter.authentication.service.TelegramBotConversation
 import org.slf4j.LoggerFactory
 import kz.innlab.starter.config.TelegramAuthProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/telegram")
 @ConditionalOnProperty(name = ["app.auth.telegram.enabled"], havingValue = "true")
 class TelegramWebhookController(
-    private val telegramAuthService: TelegramAuthService,
+    private val telegramBotConversation: TelegramBotConversation,
     private val telegramProperties: TelegramAuthProperties
 ) {
 
@@ -70,7 +70,7 @@ class TelegramWebhookController(
 
         val contact = message.contact
         if (contact != null) {
-            telegramAuthService.handleWebhookContact(telegramUserId, chatId, contact.userId, contact.phoneNumber)
+            telegramBotConversation.handleWebhookContact(telegramUserId, chatId, contact.userId, contact.phoneNumber)
             return
         }
 
@@ -81,14 +81,14 @@ class TelegramWebhookController(
             text.startsWith("/start ") -> {
                 val sessionId = text.removePrefix("/start ").trim()
                 if (sessionId.isNotBlank()) {
-                    telegramAuthService.handleWebhookStart(sessionId, telegramUserId, telegramUsername, chatId)
+                    telegramBotConversation.handleWebhookStart(sessionId, telegramUserId, telegramUsername, chatId)
                 } else {
-                    telegramAuthService.handleWebhookDefault(chatId)
+                    telegramBotConversation.handleWebhookDefault(chatId)
                 }
             }
-            text == "/start" -> telegramAuthService.handleWebhookDefault(chatId)
-            text == "/help" -> telegramAuthService.handleWebhookHelp(chatId)
-            else -> telegramAuthService.handleWebhookText(telegramUserId, chatId)
+            text == "/start" -> telegramBotConversation.handleWebhookDefault(chatId)
+            text == "/help" -> telegramBotConversation.handleWebhookHelp(chatId)
+            else -> telegramBotConversation.handleWebhookText(telegramUserId, chatId)
         }
     }
 }

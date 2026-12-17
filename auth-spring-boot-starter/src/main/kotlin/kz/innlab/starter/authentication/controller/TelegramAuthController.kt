@@ -50,11 +50,7 @@ class TelegramAuthController(
     @PostMapping("/verify")
     fun verifyCode(@Valid @RequestBody request: TelegramVerifyRequest): ResponseEntity<TelegramVerifyResponse> {
         val response = telegramAuthService.verifyCode(request.sessionId, request.code)
-        val status = when (response.error) {
-            null -> HttpStatus.OK
-            "MAX_ATTEMPTS" -> HttpStatus.TOO_MANY_REQUESTS
-            else -> HttpStatus.BAD_REQUEST
-        }
+        val status = response.error?.status ?: HttpStatus.OK
         return ResponseEntity.status(status).body(response)
     }
 

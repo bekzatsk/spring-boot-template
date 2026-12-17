@@ -6,7 +6,7 @@ data class TelegramVerifyResponse(
     val telegramUsername: String? = null,
     val accessToken: String? = null,
     val refreshToken: String? = null,
-    val error: String? = null,
+    val error: TelegramVerifyError? = null,
     val attemptsLeft: Int? = null,
     val message: String? = null
 ) : IssuesAuthTokens {

@@ -31,6 +31,8 @@ import kz.innlab.starter.authentication.service.PhoneOtpService
 import kz.innlab.starter.authentication.service.RefreshTokenFamilyRevoker
 import kz.innlab.starter.authentication.service.RefreshTokenService
 import kz.innlab.starter.authentication.service.TelegramAuthService
+import kz.innlab.starter.authentication.service.TelegramAuthMessages
+import kz.innlab.starter.authentication.service.TelegramBotConversation
 import kz.innlab.starter.authentication.service.TelegramGatewayReportService
 import kz.innlab.starter.authentication.service.TelegramGatewayService
 import kz.innlab.starter.authentication.service.TokenService
@@ -121,6 +123,8 @@ class AutoConfigurationContractTest {
         AppleOAuth2Service::class,
         AppleAuthController::class,
         TelegramAuthService::class,
+        TelegramBotConversation::class,
+        TelegramAuthMessages::class,
         TelegramAuthController::class,
         TelegramWebhookController::class,
         LocalAuthService::class,

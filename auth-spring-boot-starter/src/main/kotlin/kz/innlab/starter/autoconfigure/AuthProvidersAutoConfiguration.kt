@@ -24,6 +24,9 @@ import kz.innlab.starter.authentication.service.PhoneOtpService
 import kz.innlab.starter.authentication.service.TelegramAuthService
 import kz.innlab.starter.authentication.service.DefaultTelegramBotMessages
 import kz.innlab.starter.authentication.service.TelegramBotMessages
+import kz.innlab.starter.authentication.service.TelegramAuthMessages
+import kz.innlab.starter.authentication.service.DefaultTelegramAuthMessages
+import kz.innlab.starter.authentication.service.TelegramBotConversation
 import kz.innlab.starter.authentication.service.TelegramBotService
 import kz.innlab.starter.authentication.service.VerificationCodeService
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
@@ -184,6 +187,25 @@ class AuthProvidersAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
+        fun telegramAuthMessages(): TelegramAuthMessages = DefaultTelegramAuthMessages()
+
+        @Bean
+        @ConditionalOnMissingBean
+        fun telegramBotConversation(
+            sessionRepository: TelegramAuthSessionRepository,
+            telegramBotService: TelegramBotService,
+            userService: UserService,
+            verificationCodeService: VerificationCodeService,
+            afterCommitRunner: AfterCommitRunner,
+            messages: TelegramBotMessages,
+            telegramProperties: TelegramAuthProperties
+        ): TelegramBotConversation = TelegramBotConversation(
+            sessionRepository, telegramBotService, userService, verificationCodeService,
+            afterCommitRunner, messages, telegramProperties
+        )
+
+        @Bean
+        @ConditionalOnMissingBean
         fun telegramAuthService(
             sessionRepository: TelegramAuthSessionRepository,
             telegramBotService: TelegramBotService,
@@ -192,10 +214,13 @@ class AuthProvidersAutoConfiguration {
             verificationCodeService: VerificationCodeService,
             afterCommitRunner: AfterCommitRunner,
             messages: TelegramBotMessages,
-            telegramProperties: TelegramAuthProperties
+            telegramProperties: TelegramAuthProperties,
+            authMessages: TelegramAuthMessages,
+            telegramBotConversation: TelegramBotConversation
         ): TelegramAuthService = TelegramAuthService(
             sessionRepository, telegramBotService, userService, authTokenIssuer,
-            verificationCodeService, afterCommitRunner, messages, telegramProperties
+            verificationCodeService, afterCommitRunner, messages, telegramProperties,
+            authMessages, telegramBotConversation
         )
 
         @Bean
@@ -208,8 +233,8 @@ class AuthProvidersAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         fun telegramWebhookController(
-            telegramAuthService: TelegramAuthService,
+            telegramBotConversation: TelegramBotConversation,
             telegramProperties: TelegramAuthProperties
-        ): TelegramWebhookController = TelegramWebhookController(telegramAuthService, telegramProperties)
+        ): TelegramWebhookController = TelegramWebhookController(telegramBotConversation, telegramProperties)
     }
 }

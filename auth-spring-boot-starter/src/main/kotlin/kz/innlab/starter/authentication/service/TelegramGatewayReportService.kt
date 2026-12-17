@@ -7,7 +7,7 @@ import kz.innlab.starter.config.TelegramGatewayProperties
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.shared.util.maskPhone
-import kz.innlab.starter.shared.util.normalizeToE164
+import kz.innlab.starter.shared.util.toE164OrNull
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
@@ -50,9 +50,7 @@ class TelegramGatewayReportService(
         val requestId = report.requestId
         val delivery = report.deliveryStatus?.status
         // The Gateway writes E.164 without the '+'.
-        val phone = report.phoneNumber?.trim()?.let { raw ->
-            runCatching { normalizeToE164(if (raw.startsWith("+")) raw else "+$raw") }.getOrNull()
-        }
+        val phone = report.phoneNumber?.let(::toE164OrNull)
         logger.info(
             "[TELEGRAM-GATEWAY] report request_id={} phone={} delivery={} verification={}",
             requestId, phone?.let(::maskPhone) ?: "?", delivery ?: "-", report.verificationStatus?.status ?: "-"
