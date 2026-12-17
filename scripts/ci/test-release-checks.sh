@@ -28,42 +28,51 @@ expect() { # <pass|message to expect> <description> <command...>
 }
 
 # --- version / tag -------------------------------------------------------------------------
+# Versions and CHANGELOG are fixtures, independent of the repository's own version (SNAPSHOT
+# between releases, a release version on the tagged commit) and of its CHANGELOG.
 current=$(sed -n 's:^\t<version>\(.*\)</version>:\1:p' pom.xml | head -1)
 [ -n "$current" ] || { echo "cannot read the parent version from pom.xml"; exit 1; }
+current_re=$(printf '%s' "$current" | sed 's/[.]/\\./g')
 
-copy_repo() { # <dir> <version>: poms, wrapper and CHANGELOG with every pom at <version>
+copy_repo() { # <dir> <version>: poms and wrapper with every pom at <version>, fixture CHANGELOG
   mkdir -p "$1"
-  (cd "$root" && tar -cf - mvnw .mvn pom.xml CHANGELOG.md */pom.xml) | tar -xf - -C "$1"
+  (cd "$root" && tar -cf - mvnw .mvn pom.xml */pom.xml) | tar -xf - -C "$1"
   for pom in "$1"/pom.xml "$1"/*/pom.xml; do
-    sed -i.bak "s:<version>$current</version>:<version>$2</version>:" "$pom" && rm "$pom.bak"
+    sed -i.bak "s:<version>$current_re</version>:<version>$2</version>:" "$pom" && rm "$pom.bak"
+    grep -qF "<version>$2</version>" "$pom" || { echo "cannot set version $2 in $pom"; exit 1; }
   done
+  printf '# Changelog\n\n## 7.4.0\n\nNext.\n\n## 7.3.1 — 2026-01-02\n\nFixture.\n' > "$1/CHANGELOG.md"
 }
 in_dir() { local dir=$1; shift; (cd "$dir" && "$@"); }
 
-copy_repo "$work/snapshot" "$current"
+copy_repo "$work/snapshot" 7.3.1-SNAPSHOT
 expect "SNAPSHOT version" "fails on a -SNAPSHOT tag" \
-  in_dir "$work/snapshot" "$ci/check-release-version.sh" "v$current"
-expect "tag 'v0.2.0' expects '0.2.0'" "fails when the poms are still -SNAPSHOT" \
-  in_dir "$work/snapshot" "$ci/check-release-version.sh" v0.2.0
+  in_dir "$work/snapshot" "$ci/check-release-version.sh" v7.3.1-SNAPSHOT
+expect "tag 'v7.3.1' expects '7.3.1'" "fails when the poms are still -SNAPSHOT" \
+  in_dir "$work/snapshot" "$ci/check-release-version.sh" v7.3.1
 
-copy_repo "$work/release" 0.2.0
-expect pass "passes when tag, poms and CHANGELOG agree" \
-  in_dir "$work/release" "$ci/check-release-version.sh" v0.2.0
-expect "tag 'v0.2.1' expects '0.2.1'" "fails when the tag differs from the poms" \
-  in_dir "$work/release" "$ci/check-release-version.sh" v0.2.1
+copy_repo "$work/release" 7.3.1
+expect pass "passes when tag, poms and CHANGELOG agree (dated heading)" \
+  in_dir "$work/release" "$ci/check-release-version.sh" v7.3.1
+expect "tag 'v7.3.2' expects '7.3.2'" "fails when the tag differs from the poms" \
+  in_dir "$work/release" "$ci/check-release-version.sh" v7.3.2
 expect "does not start with v" "fails on a tag without v" \
-  in_dir "$work/release" "$ci/check-release-version.sh" 0.2.0
+  in_dir "$work/release" "$ci/check-release-version.sh" 7.3.1
 
-copy_repo "$work/nochangelog" 0.3.0
-expect "CHANGELOG.md has no '## 0.3.0' section" "fails without a CHANGELOG section" \
-  in_dir "$work/nochangelog" "$ci/check-release-version.sh" v0.3.0
+copy_repo "$work/undated" 7.4.0
+expect pass "passes with an undated CHANGELOG heading" \
+  in_dir "$work/undated" "$ci/check-release-version.sh" v7.4.0
+
+copy_repo "$work/nochangelog" 7.5.0
+expect "CHANGELOG.md has no '## 7.5.0' section" "fails without a CHANGELOG section" \
+  in_dir "$work/nochangelog" "$ci/check-release-version.sh" v7.5.0
 
 # A module that carries its own <version> next to the parent's.
-copy_repo "$work/module" 0.2.0
-sed -i.bak 's:<artifactId>demo-app</artifactId>:&<version>0.2.0-local</version>:' "$work/module/demo-app/pom.xml"
+copy_repo "$work/module" 7.3.1
+sed -i.bak 's:<artifactId>demo-app</artifactId>:&<version>7.3.1-local</version>:' "$work/module/demo-app/pom.xml"
 rm "$work/module/demo-app/pom.xml.bak"
-expect "demo-app/pom.xml: project.version is '0.2.0-local'" "fails when a module's version differs" \
-  in_dir "$work/module" "$ci/check-release-version.sh" v0.2.0
+expect "demo-app/pom.xml: project.version is '7.3.1-local'" "fails when a module's version differs" \
+  in_dir "$work/module" "$ci/check-release-version.sh" v7.3.1
 
 # --- staged bundle ---------------------------------------------------------------------------
 bundle() { # <name> <files...>: zip of empty files under kz/innlab
