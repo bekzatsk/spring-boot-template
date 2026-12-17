@@ -6,9 +6,12 @@ import kz.innlab.starter.authentication.service.ConsoleSmsService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmsService
 import kz.innlab.starter.config.ProductionSafetyConfig
+import kz.innlab.starter.config.VerificationProperties
 import kz.innlab.starter.authentication.service.ConsoleEmailService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.config.BeanPostProcessor
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 
 /**
@@ -100,6 +103,34 @@ class ProductionSafetyConfigTest {
             assertThat(context.startupFailure).hasStackTraceContaining("dev-code")
         }
     }
+
+    /**
+     * The features get their settings from the properties beans, so the guard must judge those
+     * beans, not a second reading of the environment.
+     */
+    @Test
+    fun `judges the settings the features receive, not the raw environment`() {
+        runner()
+            .withBean(BeanPostProcessor::class.java, {
+                object : BeanPostProcessor {
+                    override fun postProcessAfterInitialization(bean: Any, beanName: String): Any =
+                        if (bean is VerificationProperties) {
+                            bean.copy(sms = VerificationProperties.Channel(devCode = "123456"))
+                        } else {
+                            bean
+                        }
+                }
+            })
+            .withUserConfiguration(VerificationBinding::class.java)
+            .run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).hasStackTraceContaining("fixed OTP override")
+            }
+    }
+
+    /** Binds the properties bean the way the starter does, whether or not the guard asks for it. */
+    @EnableConfigurationProperties(VerificationProperties::class)
+    private class VerificationBinding
 
     @Test
     fun `refuses to start with auth cookies that are not Secure`() {

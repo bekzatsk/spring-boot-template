@@ -14,6 +14,7 @@ import kz.innlab.starter.config.CorsProperties
 import kz.innlab.starter.config.GoogleAuthConfig
 import kz.innlab.starter.config.LocalAuthConfig
 import kz.innlab.starter.config.JwtIdentityProperties
+import kz.innlab.starter.config.LegacyConsoleFallbackProperties
 import kz.innlab.starter.config.MailProperties
 import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.config.OpenApiConfig
@@ -66,6 +67,7 @@ import org.springframework.context.annotation.Import
     AuthCookieProperties::class,
     JwtIdentityProperties::class,
     ConsoleFallbackProperties::class,
+    LegacyConsoleFallbackProperties::class,
     OtpDeliveryProperties::class,
     TelegramGatewayProperties::class
 )

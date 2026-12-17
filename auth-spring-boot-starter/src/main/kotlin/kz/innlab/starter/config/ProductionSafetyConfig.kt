@@ -8,7 +8,6 @@ import kz.innlab.starter.authentication.service.SmsService
 import kz.innlab.starter.authentication.service.ConsoleEmailService
 import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -38,7 +37,15 @@ import org.springframework.context.annotation.Conditional
  */
 @Configuration
 @Conditional(OnProductionProfileCondition::class)
-@EnableConfigurationProperties(ConsoleFallbackProperties::class, JwtIdentityProperties::class)
+@EnableConfigurationProperties(
+    ConsoleFallbackProperties::class,
+    LegacyConsoleFallbackProperties::class,
+    JwtIdentityProperties::class,
+    VerificationProperties::class,
+    TelegramAuthProperties::class,
+    TelegramGatewayProperties::class,
+    AuthCookieProperties::class
+)
 class ProductionSafetyConfig {
 
     @Bean
@@ -48,18 +55,11 @@ class ProductionSafetyConfig {
         telegramBotService: ObjectProvider<TelegramBotService>,
         consoleFallbacks: ConsoleFallbackProperties,
         jwtIdentity: JwtIdentityProperties,
-        @Value("\${app.security.allow-console-fallbacks:false}") allowConsoleFallbacks: Boolean,
-        @Value("\${app.auth.sms.dev-code:}") smsDevCode: String,
-        @Value("\${app.auth.verification.dev-code:}") verificationDevCode: String,
-        @Value("\${app.auth.email-otp.dev-code:}") emailOtpDevCode: String,
-        @Value("\${app.auth.telegram.dev-code:}") telegramDevCode: String,
-        @Value("\${app.auth.telegram.enabled:false}") telegramEnabled: Boolean,
-        @Value("\${app.auth.cookie.enabled:false}") cookieEnabled: Boolean,
-        @Value("\${app.auth.cookie.secure:true}") cookieSecure: Boolean,
-        @Value("\${app.auth.telegram.webhook-secret:}") telegramWebhookSecret: String,
-        @Value("\${app.auth.telegram-gateway.enabled:false}") telegramGatewayEnabled: Boolean,
-        @Value("\${app.auth.telegram-gateway.token:}") telegramGatewayToken: String,
-        @Value("\${app.auth.telegram-gateway.callback-url:}") telegramGatewayCallbackUrl: String
+        legacyFallbacks: LegacyConsoleFallbackProperties,
+        verification: VerificationProperties,
+        telegram: TelegramAuthProperties,
+        telegramGateway: TelegramGatewayProperties,
+        cookie: AuthCookieProperties
     ): InitializingBean = InitializingBean {
         val problems = mutableListOf<String>()
 
@@ -67,41 +67,45 @@ class ProductionSafetyConfig {
             problems += "app.security.jwt.issuer and audience must identify this production environment and API"
         }
 
-        if (smsDevCode.isNotBlank() || verificationDevCode.isNotBlank() ||
-            emailOtpDevCode.isNotBlank() || telegramDevCode.isNotBlank()
-        ) {
+        val devCodes = listOf(
+            verification.sms.devCode,
+            verification.verification.devCode,
+            verification.emailOtp.devCode,
+            telegram.devCode
+        )
+        if (devCodes.any { it.isNotBlank() }) {
             problems += "a fixed OTP override (app.auth.*.dev-code) is set — this is an account-takeover " +
                 "backdoor and must never be enabled in production"
         }
-        if (cookieEnabled && !cookieSecure) {
+        if (cookie.enabled && !cookie.secure) {
             problems += "app.auth.cookie.enabled=true with app.auth.cookie.secure=false — auth cookies " +
                 "would also travel over plain HTTP, where anyone on the path can read them"
         }
-        if (telegramEnabled && telegramBotService.ifAvailable is ConsoleTelegramBotService) {
+        if (telegram.enabled && telegramBotService.ifAvailable is ConsoleTelegramBotService) {
             problems += "app.auth.telegram.enabled=true but no bot token is configured — Telegram " +
                 "login codes would never reach users; set app.auth.telegram.bot-token"
         }
-        if (telegramEnabled && telegramWebhookSecret.isBlank()) {
+        if (telegram.enabled && telegram.webhookSecret.isBlank()) {
             problems += "app.auth.telegram.enabled=true but app.auth.telegram.webhook-secret is blank — " +
                 "the webhook endpoint would accept forged updates from anyone"
         }
-        if (telegramGatewayEnabled && telegramGatewayToken.isBlank()) {
+        if (telegramGateway.enabled && telegramGateway.token.isBlank()) {
             problems += "app.auth.telegram-gateway.enabled=true but app.auth.telegram-gateway.token is blank — " +
                 "every Telegram Gateway send would fail and phone codes would silently go through the next channel"
         }
-        if (telegramGatewayEnabled && telegramGatewayCallbackUrl.isNotBlank() &&
-            !telegramGatewayCallbackUrl.trim().startsWith("https://", ignoreCase = true)
+        if (telegramGateway.enabled && telegramGateway.callbackUrl.isNotBlank() &&
+            !telegramGateway.callbackUrl.trim().startsWith("https://", ignoreCase = true)
         ) {
             problems += "app.auth.telegram-gateway.callback-url is not https:// — delivery reports, with phone " +
                 "numbers, would travel in clear text"
         }
-        if (!allowConsoleFallbacks && !consoleFallbacks.allowSms && smsService.ifAvailable is ConsoleSmsService) {
+        if (!legacyFallbacks.allowConsoleFallbacks && !consoleFallbacks.allowSms && smsService.ifAvailable is ConsoleSmsService) {
             problems += "SmsService is the console fallback — OTP codes for phone login and " +
                 "/users/me/change-phone would be logged instead of sent; configure a real provider " +
                 "(e.g. app.twilio.enabled=true), or set app.security.console-fallbacks.allow-sms=true " +
                 "if this application sends no SMS"
         }
-        if (!allowConsoleFallbacks && !consoleFallbacks.allowEmail && emailService.ifAvailable is ConsoleEmailService) {
+        if (!legacyFallbacks.allowConsoleFallbacks && !consoleFallbacks.allowEmail && emailService.ifAvailable is ConsoleEmailService) {
             problems += "EmailService is the console fallback — verification codes for registration, " +
                 "passwordless login, password reset and email change would be logged instead of sent; configure mail " +
                 "(app.mail.enabled=true), or set app.security.console-fallbacks.allow-email=true if this " +
