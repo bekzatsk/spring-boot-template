@@ -1,6 +1,7 @@
 package kz.innlab.starter.authentication.service
 
 import kz.innlab.starter.authentication.dto.IssuedCode
+import kz.innlab.starter.authentication.model.IdentifierKind
 import kz.innlab.starter.authentication.model.VerificationCode
 import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.authentication.repository.VerificationCodeRepository
@@ -16,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional
 import kz.innlab.starter.shared.client.ClientAddressResolver
 import kz.innlab.starter.shared.client.ClientAddresses
 import java.time.Instant
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -40,24 +40,17 @@ class VerificationCodeService(
 ) {
 
     companion object {
-        private const val DEFAULT_EXPIRY_MINUTES = 15L
-
         /** Phone OTPs are short-lived: they are read off a screen and typed in immediately. */
         const val PHONE_EXPIRY_MINUTES = 5L
 
         private const val RATE_LIMIT_SECONDS = 60L
-        private const val MAX_ATTEMPTS = 3
 
         /** Redraws allowed for a reissued code that equals the old one (each repeat is 10^-length). */
         private const val REISSUE_DRAWS = 10
-
-        /** Purposes whose identifier is an email address. */
-        private val EMAIL_PURPOSES = setOf(
-            VerificationPurpose.FORGOT_PASSWORD,
-            VerificationPurpose.VERIFY_EMAIL,
-            VerificationPurpose.EMAIL_LOGIN
-        )
     }
+
+    // Built from the properties here, not a bean: the constructor and bean set stay as they were.
+    private val policies = PurposePolicies(verificationProperties, telegramProperties)
 
     /**
      * Issues a code for [rawIdentifier]. The send counts against the limit of the current client, as
@@ -109,7 +102,8 @@ class VerificationCodeService(
         }
         checkSendAllowed(purpose, client)
 
-        val code = OneTimeCodes.generate(devCodeFor(purpose), codeLengthFor(purpose))
+        val policy = policies.of(purpose)
+        val code = OneTimeCodes.generate(policy.devCode, policy.codeLength)
         val hash = requireNotNull(passwordEncoder.encode(code)) { "PasswordEncoder returned null hash" }
 
         // Only one live code per identifier+purpose
@@ -120,7 +114,7 @@ class VerificationCodeService(
                 identifier = identifier,
                 purpose = purpose,
                 codeHash = hash,
-                expiresAt = now.plusSeconds(expirySecondsFor(purpose)),
+                expiresAt = now.plusSeconds(policy.expirySeconds),
                 newValue = newValue,
                 userId = userId
             )
@@ -174,7 +168,7 @@ class VerificationCodeService(
         if (record.expiresAt <= Instant.now()) {
             throw BadCredentialsException("Invalid verification code")
         }
-        val maxAttempts = maxAttemptsFor(record.purpose)
+        val maxAttempts = policies.of(record.purpose).maxAttempts
         if (record.attempts >= maxAttempts) {
             throw BadCredentialsException("Invalid verification code")
         }
@@ -210,7 +204,7 @@ class VerificationCodeService(
     fun attemptsLeft(verificationId: UUID): Int? {
         val purpose = verificationCodeRepository.findById(verificationId).orElse(null)?.purpose ?: return null
         val attempts = verificationCodeRepository.findActiveAttempts(verificationId, Instant.now()) ?: return null
-        return (maxAttemptsFor(purpose) - attempts).coerceAtLeast(0)
+        return (policies.of(purpose).maxAttempts - attempts).coerceAtLeast(0)
     }
 
     /**
@@ -230,8 +224,9 @@ class VerificationCodeService(
     fun reissueCode(verificationId: UUID, gatewayRequestId: String): IssuedCode? {
         val record = verificationCodeRepository.findById(verificationId).orElse(null) ?: return null
         val now = Instant.now()
+        val maxAttempts = policies.of(record.purpose).maxAttempts
         if (record.gatewayRequestId != gatewayRequestId || record.used ||
-            record.expiresAt <= now || record.attempts >= maxAttemptsFor(record.purpose)
+            record.expiresAt <= now || record.attempts >= maxAttempts
         ) {
             return null
         }
@@ -239,7 +234,7 @@ class VerificationCodeService(
 
         val code = newCodeUnlike(record.codeHash, record.purpose)
         val hash = requireNotNull(passwordEncoder.encode(code)) { "PasswordEncoder returned null hash" }
-        if (verificationCodeRepository.replaceCodeIfActive(record.id, gatewayRequestId, hash, now, maxAttemptsFor(record.purpose)) != 1) {
+        if (verificationCodeRepository.replaceCodeIfActive(record.id, gatewayRequestId, hash, now, maxAttempts) != 1) {
             return null
         }
         return IssuedCode(
@@ -257,8 +252,9 @@ class VerificationCodeService(
      * that is redrawn too.
      */
     private fun newCodeUnlike(oldHash: String, purpose: VerificationPurpose): String {
-        val length = codeLengthFor(purpose)
-        val devCode = devCodeFor(purpose)
+        val policy = policies.of(purpose)
+        val length = policy.codeLength
+        val devCode = policy.devCode
         if (devCode.isNotBlank() && !passwordEncoder.matches(devCode, oldHash)) return devCode
         repeat(REISSUE_DRAWS) {
             val code = OneTimeCodes.generate("", length)
@@ -295,38 +291,7 @@ class VerificationCodeService(
     // Null when the resolver knows no client (the default one outside an HTTP request).
     private fun currentClientAddress(): String? = clientAddressResolver.current()?.let(ClientAddresses::bucket)
 
-    /**
-     * Email identifiers are compared without case: the cooldown, the guessing budget and the code
-     * row are all keyed on the identifier, and keying them on the raw input gave every case
-     * variant of an address (VICTIM@x, Victim@x, ...) its own code and its own budget — unlimited
-     * guessing at one request a minute. Other identifiers (E.164 phones, user ids) are exact.
-     */
+    /** Email identifiers are compared without case, others exactly — see [IdentifierKind]. */
     private fun normalizeIdentifier(identifier: String, purpose: VerificationPurpose): String =
-        if (purpose in EMAIL_PURPOSES) identifier.trim().lowercase(Locale.ROOT) else identifier
-
-    private fun expirySecondsFor(purpose: VerificationPurpose): Long = when (purpose) {
-        VerificationPurpose.PHONE_LOGIN, VerificationPurpose.EMAIL_LOGIN -> PHONE_EXPIRY_MINUTES * 60
-        // A Telegram code lives as long as the login session it belongs to.
-        VerificationPurpose.TELEGRAM_LOGIN -> telegramProperties.sessionTtlSeconds
-        else -> DEFAULT_EXPIRY_MINUTES * 60
-    }
-
-    private fun maxAttemptsFor(purpose: VerificationPurpose): Int =
-        if (purpose == VerificationPurpose.TELEGRAM_LOGIN) telegramProperties.maxAttempts else MAX_ATTEMPTS
-
-    private fun codeLengthFor(purpose: VerificationPurpose): Int = when (purpose) {
-        VerificationPurpose.PHONE_LOGIN -> verificationProperties.phone.codeLength
-        VerificationPurpose.EMAIL_LOGIN -> verificationProperties.emailOtp.codeLength
-        VerificationPurpose.TELEGRAM_LOGIN -> telegramProperties.codeLength
-        else -> 6
-    }
-
-    // Phone OTP keeps its own dev override so app.auth.sms.dev-code stays meaningful.
-    private fun devCodeFor(purpose: VerificationPurpose): String =
-        when (purpose) {
-            VerificationPurpose.PHONE_LOGIN -> verificationProperties.sms.devCode
-            VerificationPurpose.EMAIL_LOGIN -> verificationProperties.emailOtp.devCode
-            VerificationPurpose.TELEGRAM_LOGIN -> telegramProperties.devCode
-            else -> verificationProperties.verification.devCode
-        }
+        purpose.identifierKind.normalize(identifier)
 }

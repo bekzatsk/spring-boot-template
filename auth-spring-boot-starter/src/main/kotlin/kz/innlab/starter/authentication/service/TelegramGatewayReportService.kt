@@ -1,7 +1,6 @@
 package kz.innlab.starter.authentication.service
 
 import kz.innlab.starter.authentication.dto.TelegramGatewayRequestStatus
-import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.authentication.repository.VerificationCodeRepository
 import kz.innlab.starter.config.TelegramGatewayProperties
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
@@ -40,9 +39,6 @@ class TelegramGatewayReportService(
         private val logger = LoggerFactory.getLogger(TelegramGatewayReportService::class.java)
 
         const val DELIVERY_EXPIRED = "expired"
-
-        /** Purposes whose record holds the number the code went to. */
-        private val PHONE_PURPOSES = setOf(VerificationPurpose.PHONE_LOGIN, VerificationPurpose.CHANGE_PHONE)
     }
 
     @Transactional
@@ -64,12 +60,7 @@ class TelegramGatewayReportService(
             logger.debug("[TELEGRAM-GATEWAY] request_id={} matches no live verification", requestId)
             return
         }
-        val recordPhone = when (record.purpose) {
-            VerificationPurpose.PHONE_LOGIN -> record.identifier
-            VerificationPurpose.CHANGE_PHONE -> record.newValue
-            else -> null
-        }
-        if (record.purpose in PHONE_PURPOSES && recordPhone != phone) {
+        if (record.purpose.carriesPhone && record.purpose.phoneFrom(record) != phone) {
             logger.warn("[TELEGRAM-GATEWAY] request_id={} reports a different number than it was sent to", requestId)
             return
         }
