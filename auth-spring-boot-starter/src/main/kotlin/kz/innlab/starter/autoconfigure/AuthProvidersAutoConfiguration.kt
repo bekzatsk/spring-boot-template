@@ -31,6 +31,7 @@ import kz.innlab.starter.authentication.service.VerificationCodeService
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.config.AuthTokenProperties
 import kz.innlab.starter.config.RateLimitProperties
+import kz.innlab.starter.shared.client.ClientAddressResolver
 import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.config.TelegramAuthProperties
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
@@ -221,8 +222,8 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun telegramAuthController(
             telegramAuthService: TelegramAuthService,
-            telegramProperties: TelegramAuthProperties
-        ): TelegramAuthController = TelegramAuthController(telegramAuthService, telegramProperties)
+            clientAddressResolver: ClientAddressResolver
+        ): TelegramAuthController = TelegramAuthController(telegramAuthService, clientAddressResolver)
 
         @Bean
         @ConditionalOnMissingBean
