@@ -36,6 +36,28 @@ starter.
 - `SecurityConfig` and `ProductionSafetyConfig` no longer reference the notification module. A
   production start with console mail fallbacks now reports the mail problem in a separate failure
   from the core's problems (SMS, verification email, dev codes and the rest).
+- Notification is a separate auto-configuration: `NotificationAutoConfiguration`
+  (`kz.innlab.starter.notification.autoconfigure`) is listed in `AutoConfiguration.imports`,
+  ordered after `AuthAutoConfiguration` and before `CoreDefaultsAutoConfiguration`.
+  `AuthAutoConfiguration` no longer imports any notification configuration, and no class outside
+  `kz.innlab.starter.notification` references that package. An application that excludes
+  `NotificationAutoConfiguration` runs on the core alone: no notification beans, no
+  `/api/v1/notifications` or `/api/v1/mail` endpoints, codes via `SmtpEmailService` /
+  `ConsoleEmailService`.
+- Moved to `kz.innlab.starter.notification.config`: `NotificationConfig`, `FirebaseConfig`,
+  `MailConfig` (mail services only) and `DeviceTokenProperties`;
+  `NotificationProductionSafetyConfiguration` moved to `kz.innlab.starter.notification.autoconfigure`.
+  Update the import if you reference one of them. Bean names and property prefixes are unchanged.
+- The `javaMailSender` bean (`app.mail.enabled=true`, no `JavaMailSender` of your own) moved from
+  `MailConfig` to the core's `CoreDefaultsAutoConfiguration`, so a core-only application with mail
+  enabled starts without declaring one. `MailProperties` (`app.mail.*`) stays in the core.
+
+### Fixed
+
+- A consumer's own `DeviceRegistrationRevoker` or `EmailService` bean no longer fails startup with
+  two candidates next to `deviceTokenService` or, with mail enabled, `smtpMailService` /
+  `externalMailService`. Those beans are now `@Fallback` for the core's ports: the consumer's bean
+  is injected, and the notification services keep serving their own types.
 
 ## 0.1.9 — 2026-12-06
 
