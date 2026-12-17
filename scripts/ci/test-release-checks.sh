@@ -75,17 +75,31 @@ expect "demo-app/pom.xml: project.version is '7.3.1-local'" "fails when a module
   in_dir "$work/module" "$ci/check-release-version.sh" v7.3.1
 
 # --- staged bundle ---------------------------------------------------------------------------
-bundle() { # <name> <files...>: zip of empty files under kz/innlab
+# A published pom as flatten-maven-plugin writes it: no <parent>, every dependency with a version.
+flat_pom() { # <artifactId>
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<project>' '  <modelVersion>4.0.0</modelVersion>' \
+    '  <groupId>kz.innlab</groupId>' "  <artifactId>$1</artifactId>" "  <version>$v</version>" \
+    '  <!-- <parent> and a <dependency> without <version> in a comment do not count -->' \
+    '  <dependencies>' '    <dependency>' '      <groupId>org.springframework.boot</groupId>' \
+    '      <artifactId>spring-boot-starter-mail</artifactId>' '      <version>4.2.0</version>' \
+    '      <scope>compile</scope>' '      <optional>true</optional>' '    </dependency>' \
+    '  </dependencies>' '</project>'
+}
+bundle() { # <name> <files...>: zip under kz/innlab; poms get flat_pom, other files are empty
   local dir=$work/bundle-$1; shift
   mkdir -p "$dir"
-  for f in "$@"; do mkdir -p "$dir/kz/innlab/$(dirname "$f")"; : > "$dir/kz/innlab/$f"; done
-  (cd "$dir" && zip -qr ../"$(basename "$dir")".zip kz)
-  echo "$dir.zip"
+  for f in "$@"; do
+    mkdir -p "$dir/kz/innlab/$(dirname "$f")"
+    case $f in
+      *.pom) flat_pom "${f%%/*}" > "$dir/kz/innlab/$f" ;;
+      *) : > "$dir/kz/innlab/$f" ;;
+    esac
+  done
+  echo "$dir"
 }
-v=0.2.0
+zipped() { (cd "$1" && zip -qr ../"$(basename "$1")".zip kz); echo "$1.zip"; }
+v=0.2.1
 full=(
-  "auth-spring-boot-starter-parent/$v/auth-spring-boot-starter-parent-$v.pom"
-  "auth-spring-boot-starter-parent/$v/auth-spring-boot-starter-parent-$v-javadoc.jar"
   "auth-spring-boot-starter/$v/auth-spring-boot-starter-$v.pom"
   "auth-spring-boot-starter/$v/auth-spring-boot-starter-$v.jar"
   "auth-spring-boot-starter/$v/auth-spring-boot-starter-$v-sources.jar"
@@ -96,17 +110,39 @@ full=(
   "notification-spring-boot-starter/$v/notification-spring-boot-starter-$v-sources.jar"
   "notification-spring-boot-starter/$v/notification-spring-boot-starter-$v-javadoc.jar"
 )
-expect pass "bundle with parent, core and notification passes" \
-  "$ci/check-staged-bundle.sh" $v "$(bundle full "${full[@]}")"
+parent=(
+  "auth-spring-boot-starter-parent/$v/auth-spring-boot-starter-parent-$v.pom"
+  "auth-spring-boot-starter-parent/$v/auth-spring-boot-starter-parent-$v-javadoc.jar"
+)
+core_pom="kz/innlab/auth-spring-boot-starter/$v/auth-spring-boot-starter-$v.pom"
+notification_pom="kz/innlab/notification-spring-boot-starter/$v/notification-spring-boot-starter-$v.pom"
+
+expect pass "bundle with core and notification passes" \
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$(bundle full "${full[@]}")")"
+expect "bundle components differ" "bundle with the parent pom fails" \
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$(bundle parent "${full[@]}" "${parent[@]}")")"
 expect "bundle components differ" "bundle with demo-app fails" \
-  "$ci/check-staged-bundle.sh" $v "$(bundle demo "${full[@]}" "demo-app/$v/demo-app-$v.jar")"
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$(bundle demo "${full[@]}" "demo-app/$v/demo-app-$v.jar")")"
 expect "bundle components differ" "bundle without notification fails" \
-  "$ci/check-staged-bundle.sh" $v "$(bundle nonotif "${full[@]:0:7}")"
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$(bundle nonotif "${full[@]:0:5}")")"
 expect "lacks kz/innlab/auth-spring-boot-starter/$v/auth-spring-boot-starter-$v-tests.jar" \
   "bundle without the core's tests jar fails" \
-  "$ci/check-staged-bundle.sh" $v "$(bundle notests "${full[@]:0:6}" "${full[@]:7}")"
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$(bundle notests "${full[@]:0:4}" "${full[@]:5}")")"
 expect "another version" "bundle of another version fails" \
-  "$ci/check-staged-bundle.sh" 0.2.1 "$(bundle full2 "${full[@]}")"
+  "$ci/check-staged-bundle.sh" 0.2.2 "$(zipped "$(bundle full2 "${full[@]}")")"
+
+dir=$(bundle withparent "${full[@]}")
+sed -i.bak 's:<modelVersion>4.0.0</modelVersion>:&<parent><groupId>kz.innlab</groupId><artifactId>auth-spring-boot-starter-parent</artifactId><version>'$v'</version></parent>:' \
+  "$dir/$notification_pom" && rm "$dir/$notification_pom.bak"
+expect "$notification_pom has a <parent>" "bundle pom with a <parent> fails" \
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$dir")"
+
+dir=$(bundle noversion "${full[@]}")
+sed -i.bak 's:</dependencies>:<dependency><groupId>org.jsoup</groupId><artifactId>jsoup</artifactId></dependency>&:' \
+  "$dir/$core_pom" && rm "$dir/$core_pom.bak"
+expect "$core_pom has a dependency without <version>: org.jsoup:jsoup" \
+  "bundle pom with a dependency without a version fails" \
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$dir")"
 
 # --- starter jars ------------------------------------------------------------------------------
 jars() { # <name> <file to put in the core jar or ->
