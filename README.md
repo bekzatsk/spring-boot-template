@@ -663,7 +663,7 @@ Optional mode — access + refresh tokens delivered as `httpOnly`+`Secure`+`Same
 | `app.auth.cookie.refresh-cookie-name` | `refresh_token` | Refresh-token cookie name. |
 | `app.auth.cookie.access-max-age-seconds` | (= access JWT TTL) | Access cookie `Max-Age`. Negative = derive from `access-token.expiry-minutes`. |
 | `app.auth.cookie.refresh-max-age-days` | `30` | Refresh cookie `Max-Age` in days. |
-| `app.auth.cookie.suppress-body-tokens` | `false` | When `true`, omit access/refresh from the JSON body (only `requiredActions` remains) — cookies become the sole transport. |
+| `app.auth.cookie.suppress-body-tokens` | `false` | When `true`, omit access/refresh from the JSON body (only `requiredActions` remains, plus `verificationId` on registration when email verification is pending) — cookies become the sole transport. |
 
 **Refresh / revoke / logout:** `POST /refresh` and `/revoke` accept the refresh token from the body *or* the refresh cookie (body wins). `POST /logout` revokes the refresh cookie and clears both cookies (`Max-Age=0`); idempotent (no cookie → `204`).
 
