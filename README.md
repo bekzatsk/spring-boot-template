@@ -1,12 +1,20 @@
 # Auth Spring Boot Starter
 
-Ready-to-use Spring Boot starter for JWT authentication with multi-provider login (Google, Apple, email+password, email OTP, phone OTP), push notifications (Firebase), and email (SMTP/IMAP).
+Ready-to-use Spring Boot starters for JWT authentication with multi-provider login (Google, Apple, email+password, email OTP, phone OTP), push notifications (Firebase), and email (SMTP/IMAP).
+
+Two artifacts, published together under one version:
+
+| Artifact | What it brings | When you need it |
+|----------|----------------|------------------|
+| `kz.innlab:auth-spring-boot-starter` | Authentication, users, roles, admin API, one-time codes, every Flyway migration | Always |
+| `kz.innlab:notification-spring-boot-starter` | Push (Firebase), topics, notification preferences and history, the mail API (`/api/v1/mail`), the IMAP inbox, `mail_history`. Depends on the core | Only if you use push or the mail API |
 
 **Stack:** Spring Boot 4.2.0 / Kotlin 2.4.21 / Java 25 / PostgreSQL 18 / Flyway / Firebase Admin SDK
 
 ---
 
-Current release: **`0.1.9`**. **Do not use `0.1.0`** — cookie authentication is dead in it
+Current version: **`0.2.0`** — the first with two artifacts; upgrading from `0.1.x` is described in
+[CHANGELOG.md](CHANGELOG.md#upgrading-from-01x). **Do not use `0.1.0`** — cookie authentication is dead in it
 (`Set-Cookie` is never sent, silently); see [CHANGELOG.md](CHANGELOG.md).
 
 Upgrading from `0.0.x`? The `0.1.x` line carries five breaking changes and three new migrations —
@@ -14,7 +22,7 @@ Upgrading from `0.0.x`? The `0.1.x` line carries five breaking changes and three
 
 **0.1.4 and earlier ship `application-dev.yaml` inside the jar**, with fixed `123456` login codes:
 an application running with the `dev` profile and no `application-dev.yaml` of its own accepts them.
-Upgrade to `0.1.9`.
+Upgrade to `0.2.0`.
 
 **0.1.7 and earlier never send one-time-code emails through the built-in SMTP or external mail
 service**: the request answers 200 and no email leaves, with nothing in the log. Fixed in `0.1.8`.
@@ -31,17 +39,34 @@ migrations V14–V16 run — see [CHANGELOG.md](CHANGELOG.md).
 
 The starter is published to **Maven Central** — no extra repository or credentials needed.
 
-### 1. Add the dependency
+### 1. Add the dependencies
 
 ```xml
 <dependency>
   <groupId>kz.innlab</groupId>
   <artifactId>auth-spring-boot-starter</artifactId>
-  <version>0.1.9</version>
+  <version>0.2.0</version>
+</dependency>
+<!-- Only for push notifications, topics, preferences or the mail API / IMAP inbox -->
+<dependency>
+  <groupId>kz.innlab</groupId>
+  <artifactId>notification-spring-boot-starter</artifactId>
+  <version>0.2.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("kz.innlab:auth-spring-boot-starter:0.1.9")`.
+Gradle:
+
+```kotlin
+implementation("kz.innlab:auth-spring-boot-starter:0.2.0")
+implementation("kz.innlab:notification-spring-boot-starter:0.2.0") // only for push / mail API
+```
+
+Keep both on the same version. Without the notification starter the core runs on its own: no
+`/api/v1/notifications` or `/api/v1/mail` endpoints, and one-time codes go out by email through the
+core's `SmtpEmailService` when `app.mail.enabled=true` and `spring-boot-starter-mail` is on your
+classpath (it is optional in the core — add it yourself), otherwise to the console fallback. The
+notification tables are created by the core's migrations either way.
 
 ### Alternative: Build from Source
 
@@ -51,7 +76,8 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-This installs `kz.innlab:auth-spring-boot-starter:0.1.9` into `~/.m2/repository`.
+This installs the parent pom and both starters at the repository's version (`0.2.0-SNAPSHOT` on
+`master`) into `~/.m2/repository`.
 
 ### 2. Configure `application.yaml`
 
@@ -190,7 +216,7 @@ no password, email or phone (Telegram-only) may add one within 5 minutes of logg
 |----------|-------------|
 | `GET /api/v1/users/me` | Get current user profile |
 
-### Notifications — Authenticated (`/api/v1/notifications`)
+### Notifications — Authenticated (`/api/v1/notifications`, `notification-spring-boot-starter`)
 
 | Endpoint | Description |
 |----------|-------------|
@@ -208,7 +234,7 @@ no password, email or phone (Telegram-only) may add one within 5 minutes of logg
 Push sends accept only tokens registered to the caller; `body` up to 2,000 characters, `data` up to
 20 entries (keys ≤ 64, values ≤ 1,024 characters).
 
-### Email (`/api/v1/mail`)
+### Email (`/api/v1/mail`, `notification-spring-boot-starter`)
 
 | Endpoint | Description |
 |----------|-------------|
@@ -236,7 +262,7 @@ Push sends accept only tokens registered to the caller; `body` up to 2,000 chara
 | `POST /admin/roles` | Create a role `{"name": "MANAGER", "description": "..."}`; 409 if it exists |
 | `PATCH /admin/roles/{name}` | Change a role's description |
 | `DELETE /admin/roles/{name}` | Delete a role; 409 for `USER`/`ADMIN` or a role still assigned |
-| `POST /admin/topics`, `DELETE /admin/topics/{name}` | Manage push topics |
+| `POST /admin/topics`, `DELETE /admin/topics/{name}` | Manage push topics (`notification-spring-boot-starter`) |
 
 ⏱ Needs a recent login: the token's `auth_time` within `app.auth.security.admin-fresh-login-seconds`
 (default 900), otherwise `403 "Log in again to make this change"`. The rule is enforced in
@@ -324,7 +350,8 @@ class MyServicesConfig {
 }
 ```
 
-Similarly, `PushService` and `MailService` can be overridden.
+Similarly, `PushService` and `MailService` (both in `notification-spring-boot-starter`) can be
+overridden.
 
 The wording of code emails sent by the built-in SMTP and external mail services comes from the
 `VerificationEmailMessages` bean (English by default). Replace it to translate or rebrand:
@@ -604,7 +631,7 @@ Generate a keystore:
 Never put the keystore under `src/main/resources`: it would be packaged into your jar. Without a
 keystore, outside production profiles, RSA keys are generated in-memory and change on every restart.
 
-### Firebase
+### Firebase (`notification-spring-boot-starter`)
 
 | Setting | Required | Description |
 |---------|----------|-------------|
@@ -615,15 +642,15 @@ keystore, outside production profiles, RSA keys are generated in-memory and chan
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `app.mail.enabled` | `false` | Enable mail service |
+| `app.mail.enabled` | `false` | Enable mail: code emails over SMTP (core, needs `spring-boot-starter-mail`) and the mail service (notification) |
 | `app.mail.smtp.host` / `port` | — / `587` | SMTP server |
 | `app.mail.smtp.username` / `password` | — | SMTP credentials |
 | `app.mail.smtp.from` | `noreply@example.com` | Sender address |
 | `app.mail.smtp.ssl-enabled` | `false` | SSL for SMTP |
-| `app.mail.imap.host` / `port` | — / `993` | IMAP server (shared admin inbox) |
+| `app.mail.imap.host` / `port` | — / `993` | IMAP server (shared admin inbox, notification) |
 | `app.mail.imap.username` / `password` | — | IMAP credentials |
 | `app.mail.imap.ssl-enabled` | `true` | SSL for IMAP |
-| `app.mail.external.base-url` / `master-key` | — | Use an external mail HTTP service instead of SMTP |
+| `app.mail.external.base-url` / `master-key` | — | Use an external mail HTTP service instead of SMTP (notification, [MAIL_API_README.md](MAIL_API_README.md)) |
 | `app.mail.external.connect-timeout` / `read-timeout` | `5s` / `30s` | Timeouts for the external mail service. A late answer is logged as "may have been sent", not as a failure |
 | `app.mail.limits.per-user-per-hour` | `20` | Send quota per sender |
 | `app.mail.limits.max-attachments` | `10` | Attachments per message |
@@ -635,7 +662,7 @@ keystore, outside production profiles, RSA keys are generated in-memory and chan
 | Property | Default | Description |
 |----------|---------|-------------|
 | `app.cors.allowed-origins` | — (none) | Allowed CORS origins; required in production |
-| `app.notification.token.max-per-user` | `5` | Max device tokens per user |
+| `app.notification.token.max-per-user` | `5` | Max device tokens per user (notification) |
 | `app.auth.telegram.trust-forwarded-headers` | `false` | Honour `X-Forwarded-For` for Telegram session limits — only behind a trusted proxy |
 | `app.auth.otp.delivery-order` | `[whatsapp, sms]` | Phone OTP channels in the order they are tried — see [Phone OTP Delivery Channels](#phone-otp-delivery-channels) |
 | `app.auth.telegram-gateway.*` | disabled | Telegram Gateway as the `telegram` OTP channel — same section |
@@ -758,8 +785,15 @@ Production profiles are `prod` and `production` by default (`app.security.produc
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>auth-spring-boot-starter</artifactId>
-            <version>0.1.9</version>
+            <version>0.2.0</version>
         </dependency>
+        <!-- Add for push notifications or the mail API; same version as the core.
+        <dependency>
+            <groupId>kz.innlab</groupId>
+            <artifactId>notification-spring-boot-starter</artifactId>
+            <version>0.2.0</version>
+        </dependency>
+        -->
     </dependencies>
 
     <build>
@@ -870,14 +904,16 @@ JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./mvnw clean deploy -P release -Dski
 
 The deployment stops at VALIDATED and is published by hand at
 https://central.sonatype.com/publishing/deployments. Central is immutable: a published version can
-never be replaced, and a migration that shipped must never be edited. Bump the version in
-`pom.xml`, this README and `INSTALL_INSTRUCTION.md`, and add a `CHANGELOG.md` entry first.
+never be replaced, and a migration that shipped must never be edited. One deployment carries the
+parent pom and both starters; `demo-app` is never published. Bump the version in the parent and
+every module pom (`./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false`), this README and
+`INSTALL_INSTRUCTION.md`, and add a `CHANGELOG.md` entry first.
 
 ---
 
 ## Changelog
 
-Release notes for 0.1.x are in [CHANGELOG.md](CHANGELOG.md). The entries below cover the 0.0.x
+Release notes for 0.1.x and later are in [CHANGELOG.md](CHANGELOG.md). The entries below cover the 0.0.x
 snapshots.
 
 ### 0.0.5-SNAPSHOT (unreleased)
