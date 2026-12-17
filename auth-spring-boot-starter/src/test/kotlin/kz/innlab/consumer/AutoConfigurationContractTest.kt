@@ -18,6 +18,9 @@ import kz.innlab.starter.authentication.filter.ApiAccessDeniedHandler
 import kz.innlab.starter.authentication.filter.ApiAuthenticationEntryPoint
 import kz.innlab.starter.authentication.filter.RequiredActionFilter
 import kz.innlab.starter.authentication.service.AccountManagementService
+import kz.innlab.starter.authentication.service.CodeDispatcher
+import kz.innlab.starter.authentication.service.PasswordRecoveryService
+import kz.innlab.starter.authentication.service.ReauthenticationService
 import kz.innlab.starter.authentication.service.SmsService
 import kz.innlab.starter.authentication.service.TelegramBotService
 import kz.innlab.starter.authentication.service.AppleOAuth2Service
@@ -85,7 +88,10 @@ class AutoConfigurationContractTest {
         // authentication
         AccountManagementService::class,
         AuthTokenIssuer::class,
+        CodeDispatcher::class,
         OtpDeliveryService::class,
+        PasswordRecoveryService::class,
+        ReauthenticationService::class,
         RefreshTokenFamilyRevoker::class,
         RefreshTokenService::class,
         TokenService::class,

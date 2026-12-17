@@ -3,6 +3,8 @@ package kz.innlab.consumer
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetupTest
+import kz.innlab.starter.authentication.model.VerificationPurpose
+import kz.innlab.starter.authentication.service.CodeDispatcher
 import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.authentication.service.EmailOtpService
 import kz.innlab.starter.authentication.service.EmailService
@@ -155,25 +157,43 @@ class CoreWithoutNotificationTest {
     }
 
     @Test
-    fun `smtp email service sends after commit and never for a rolled-back transaction`() {
+    fun `code dispatcher sends after commit and never for a rolled-back transaction`() {
         coreOnlyContextRunner("app.mail.enabled=true")
             .withGreenMailSender()
             .run { context ->
-                val emailService = context.getBean(EmailService::class.java)
+                val codeDispatcher = context.getBean(CodeDispatcher::class.java)
                 val transactions = TransactionTemplate(context.getBean(PlatformTransactionManager::class.java))
 
                 transactions.executeWithoutResult {
-                    emailService.sendCode("commit@example.com", "111111", "VERIFY_EMAIL")
+                    codeDispatcher.sendEmail("commit@example.com", "111111", VerificationPurpose.VERIFY_EMAIL)
                     assertThat(greenMail.receivedMessages).describedAs("sent before commit").isEmpty()
                 }
                 assertThat(greenMail.receivedMessages.map { it.allRecipients.single().toString() })
                     .containsExactly("commit@example.com")
 
                 transactions.executeWithoutResult { status ->
-                    emailService.sendCode("rollback@example.com", "222222", "VERIFY_EMAIL")
+                    codeDispatcher.sendEmail("rollback@example.com", "222222", VerificationPurpose.VERIFY_EMAIL)
                     status.setRollbackOnly()
                 }
                 assertThat(greenMail.receivedMessages).hasSize(1)
+
+                // The background mode defers to the executor only after commit, too.
+                transactions.executeWithoutResult { status ->
+                    codeDispatcher.sendEmail(
+                        "late-rollback@example.com", "333333", VerificationPurpose.FORGOT_PASSWORD,
+                        CodeDispatcher.Mode.BACKGROUND
+                    )
+                    status.setRollbackOnly()
+                }
+                transactions.executeWithoutResult {
+                    codeDispatcher.sendEmail(
+                        "late@example.com", "444444", VerificationPurpose.FORGOT_PASSWORD,
+                        CodeDispatcher.Mode.BACKGROUND
+                    )
+                }
+                await().atMost(Duration.ofSeconds(10)).until { greenMail.receivedMessages.size >= 2 }
+                assertThat(greenMail.receivedMessages.map { it.allRecipients.single().toString() })
+                    .containsExactly("commit@example.com", "late@example.com")
             }
     }
 

@@ -16,7 +16,6 @@ import kz.innlab.starter.config.AuthTokenProperties
 import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import kz.innlab.starter.shared.ratelimit.RateLimiter
-import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -30,11 +29,10 @@ class LocalAuthService(
     private val passwordEncoder: PasswordEncoder,
     private val authTokenIssuer: AuthTokenIssuer,
     private val verificationCodeService: VerificationCodeService,
-    private val emailService: EmailService,
+    private val codeDispatcher: CodeDispatcher,
     private val authTokenProperties: AuthTokenProperties,
     private val rateLimiter: RateLimiter,
     private val rateLimitProperties: RateLimitProperties,
-    private val afterCommitRunner: AfterCommitRunner,
     private val userService: UserService
 ) {
 
@@ -61,7 +59,7 @@ class LocalAuthService(
         if (authTokenProperties.emailVerification.enabled) {
             val (id, code) = verificationCodeService.createCode(email, VerificationPurpose.VERIFY_EMAIL)
             verificationId = id
-            afterCommitRunner.run { emailService.sendCode(email, code, VerificationPurpose.VERIFY_EMAIL.name) }
+            codeDispatcher.sendEmail(email, code, VerificationPurpose.VERIFY_EMAIL)
         }
 
         return authTokenIssuer.issue(user).copy(verificationId = verificationId)

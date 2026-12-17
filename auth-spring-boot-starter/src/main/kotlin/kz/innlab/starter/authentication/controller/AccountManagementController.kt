@@ -13,6 +13,7 @@ import kz.innlab.starter.authentication.dto.VerifyChangePhoneRequest
 import kz.innlab.starter.authentication.dto.ReauthCodeResponse
 import kz.innlab.starter.authentication.service.AccountManagementService
 import kz.innlab.starter.authentication.service.ReauthProof
+import kz.innlab.starter.authentication.service.ReauthenticationService
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -26,7 +27,8 @@ import java.util.UUID
 @Tag(name = "Account Management", description = "Change password, email, and phone for authenticated users")
 @RequestMapping("/api/v1/users/me")
 class AccountManagementController(
-    private val accountManagementService: AccountManagementService
+    private val accountManagementService: AccountManagementService,
+    private val reauthenticationService: ReauthenticationService
 ) {
 
     @PostMapping("/change-password")
@@ -44,7 +46,7 @@ class AccountManagementController(
     fun requestReauthCode(
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<ReauthCodeResponse> =
-        ResponseEntity.ok(accountManagementService.requestReauthCode(UUID.fromString(jwt.subject)))
+        ResponseEntity.ok(reauthenticationService.requestReauthCode(UUID.fromString(jwt.subject)))
 
     @PostMapping("/change-email/request")
     fun requestChangeEmail(

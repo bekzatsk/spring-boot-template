@@ -7,7 +7,6 @@ import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmtpEmailService
 import kz.innlab.starter.authentication.service.VerificationEmailMessages
 import kz.innlab.starter.config.MailProperties
-import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
 import org.springframework.boot.autoconfigure.AutoConfiguration
@@ -71,10 +70,9 @@ class CoreDefaultsAutoConfiguration {
         fun smtpEmailService(
             javaMailSender: JavaMailSender,
             mailProperties: MailProperties,
-            afterCommitRunner: AfterCommitRunner,
             verificationEmailMessages: VerificationEmailMessages
         ): SmtpEmailService =
-            SmtpEmailService(javaMailSender, mailProperties, afterCommitRunner, verificationEmailMessages)
+            SmtpEmailService(javaMailSender, mailProperties, verificationEmailMessages)
     }
 
     @Bean

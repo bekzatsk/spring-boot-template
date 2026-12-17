@@ -10,16 +10,15 @@ import kz.innlab.starter.authentication.controller.PhoneAuthController
 import kz.innlab.starter.authentication.controller.TelegramAuthController
 import kz.innlab.starter.authentication.controller.TelegramWebhookController
 import kz.innlab.starter.authentication.repository.TelegramAuthSessionRepository
-import kz.innlab.starter.authentication.service.AccountManagementService
 import kz.innlab.starter.authentication.service.AppleOAuth2Service
 import kz.innlab.starter.authentication.service.AuthTokenIssuer
-import kz.innlab.starter.authentication.service.EmailService
+import kz.innlab.starter.authentication.service.CodeDispatcher
 import kz.innlab.starter.authentication.service.EmailOtpService
 import kz.innlab.starter.authentication.service.GoogleOAuth2Service
 import kz.innlab.starter.config.GoogleAuthProperties
 import kz.innlab.starter.authentication.service.LocalAuthService
 import kz.innlab.starter.authentication.service.LocalUserDetailsService
-import kz.innlab.starter.authentication.service.OtpDeliveryService
+import kz.innlab.starter.authentication.service.PasswordRecoveryService
 import kz.innlab.starter.authentication.service.PhoneOtpService
 import kz.innlab.starter.authentication.service.TelegramAuthService
 import kz.innlab.starter.authentication.service.DefaultTelegramBotMessages
@@ -70,24 +69,23 @@ class AuthProvidersAutoConfiguration {
             passwordEncoder: PasswordEncoder,
             authTokenIssuer: AuthTokenIssuer,
             verificationCodeService: VerificationCodeService,
-            emailService: EmailService,
+            codeDispatcher: CodeDispatcher,
             authTokenProperties: AuthTokenProperties,
             rateLimiter: RateLimiter,
             rateLimitProperties: RateLimitProperties,
-            afterCommitRunner: AfterCommitRunner,
             userService: UserService
         ): LocalAuthService = LocalAuthService(
             authenticationManager, userRepository, passwordEncoder, authTokenIssuer,
-            verificationCodeService, emailService, authTokenProperties, rateLimiter,
-            rateLimitProperties, afterCommitRunner, userService
+            verificationCodeService, codeDispatcher, authTokenProperties, rateLimiter,
+            rateLimitProperties, userService
         )
 
         @Bean
         @ConditionalOnMissingBean
         fun localAuthController(
             localAuthService: LocalAuthService,
-            accountManagementService: AccountManagementService
-        ): LocalAuthController = LocalAuthController(localAuthService, accountManagementService)
+            passwordRecoveryService: PasswordRecoveryService
+        ): LocalAuthController = LocalAuthController(localAuthService, passwordRecoveryService)
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -141,13 +139,10 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun phoneOtpService(
             verificationCodeService: VerificationCodeService,
-            otpDeliveryService: OtpDeliveryService,
+            codeDispatcher: CodeDispatcher,
             userService: UserService,
-            authTokenIssuer: AuthTokenIssuer,
-            afterCommitRunner: AfterCommitRunner
-        ): PhoneOtpService = PhoneOtpService(
-            verificationCodeService, otpDeliveryService, userService, authTokenIssuer, afterCommitRunner
-        )
+            authTokenIssuer: AuthTokenIssuer
+        ): PhoneOtpService = PhoneOtpService(verificationCodeService, codeDispatcher, userService, authTokenIssuer)
 
         @Bean
         @ConditionalOnMissingBean
@@ -163,13 +158,10 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun emailOtpService(
             verificationCodeService: VerificationCodeService,
-            emailService: EmailService,
+            codeDispatcher: CodeDispatcher,
             userService: UserService,
-            authTokenIssuer: AuthTokenIssuer,
-            afterCommitRunner: AfterCommitRunner
-        ): EmailOtpService = EmailOtpService(
-            verificationCodeService, emailService, userService, authTokenIssuer, afterCommitRunner
-        )
+            authTokenIssuer: AuthTokenIssuer
+        ): EmailOtpService = EmailOtpService(verificationCodeService, codeDispatcher, userService, authTokenIssuer)
 
         @Bean
         @ConditionalOnMissingBean
