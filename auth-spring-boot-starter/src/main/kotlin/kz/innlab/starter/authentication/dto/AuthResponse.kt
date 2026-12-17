@@ -13,5 +13,8 @@ data class AuthResponse(
 ) : IssuesAuthTokens {
     override fun accessTokenForCookie(): String = accessToken
     override fun refreshTokenForCookie(): String = refreshToken
-    override fun withoutTokens(): Any = mapOf("requiredActions" to requiredActions)
+    override fun withoutTokens(): Any = buildMap<String, Any> {
+        put("requiredActions", requiredActions)
+        verificationId?.let { put("verificationId", it) }
+    }
 }
