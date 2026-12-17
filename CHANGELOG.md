@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
+
+Message broker seams, SOLID fixes and bug fixes. Bean names and URLs are unchanged. Constructors
+of some starter classes changed (see **Changed**); this matters only to an application that builds
+those beans by hand. A patch release, not a minor one, by the owner's decision: no application uses
+0.2.x yet.
 
 ### Added
 

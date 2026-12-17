@@ -77,7 +77,7 @@ cd auth-starter
 ```
 
 This installs both starters (and the parent pom of the build, which only the local reactor needs)
-at the repository's version (`0.2.1-SNAPSHOT` on `master` until 0.2.1 is released) into
+at the repository's version (`0.2.2-SNAPSHOT` on `master` until 0.2.2 is released) into
 `~/.m2/repository`.
 
 ### 2. Configure `application.yaml`

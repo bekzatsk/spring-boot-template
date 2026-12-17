@@ -521,7 +521,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-Both starters (and the build's parent pom) go to `~/.m2/repository` (at the `revision` in the parent `pom.xml`, `0.2.1-SNAPSHOT` on `master` until 0.2.1 is released; every installed pom carries the resolved version, not `${revision}`). Works only on your machine.
+Both starters (and the build's parent pom) go to `~/.m2/repository` (at the `revision` in the parent `pom.xml`, `0.2.2-SNAPSHOT` on `master` until 0.2.2 is released; every installed pom carries the resolved version, not `${revision}`). Works only on your machine.
 
 ### Option C: GitHub Packages
 
