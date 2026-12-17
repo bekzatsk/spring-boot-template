@@ -900,11 +900,12 @@ message and the details stay in the server log.
 
 ## Publishing (Maintainers)
 
-Releases go to **Maven Central** through the `release` profile (GPG-signed, uploaded to Sonatype).
-Full steps and one-time setup: [DEPLOY_MVN.md](DEPLOY_MVN.md).
+Releases go to **Maven Central** from GitHub Actions: pushing a tag `vX.Y.Z` runs
+`.github/workflows/release.yml` (tests, GPG signing, upload through the `release` profile) in the
+`maven-central` environment. Full steps, secrets and the manual fallback: [DEPLOY_MVN.md](DEPLOY_MVN.md).
 
 ```bash
-JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./mvnw clean deploy -P release -DskipTests
+git tag v0.X.Y && git push origin v0.X.Y   # after the version bump is merged into master
 ```
 
 The deployment stops at VALIDATED and is published by hand at

@@ -125,13 +125,13 @@ The test suite never executes migrations (H2 `create-drop`), so a broken migrati
 
 Two libraries (`kz.innlab:auth-spring-boot-starter`, `kz.innlab:notification-spring-boot-starter`) plus their parent pom `kz.innlab:auth-spring-boot-starter-parent` are published to **Maven Central** as one deployment, each starter registered via its own `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. The parent pom and the core's `-tests.jar` go to Central on purpose (the starters' poms need the parent; the notification tests need the test-jar). `demo-app` exists only for local running and is never published. CI runs `./mvnw verify` from the root. Full steps: `DEPLOY_MVN.md`.
 
+Releases go through GitHub Actions: bump the version (`./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false`) and add `## X` to `CHANGELOG.md` in a PR, merge, then `git tag vX && git push origin vX`. `.github/workflows/release.yml` runs in the `maven-central` environment (required reviewers; secrets `CENTRAL_TOKEN_USERNAME`, `CENTRAL_TOKEN_PASSWORD`, `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` live only there): it checks tag = version of every pom and the CHANGELOG section (`scripts/ci/check-release-version.sh`), stages the bundle without credentials and checks it holds exactly parent + core + notification (`scripts/ci/check-staged-bundle.sh`) and the starter jars (`scripts/ci/check-starter-jars.sh`, shared with `ci.yml`), then runs `./mvnw clean deploy -P release` with the tests. The deployment stops at VALIDATED; Publish on Central stays manual. `scripts/ci/test-release-checks.sh` self-tests the checks (CI runs it). The manual deploy below is the fallback.
+
 ```bash
 JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./mvnw clean deploy -P release -DskipTests
 ```
 
 Deploy from the root only. The `release` profile signs with GPG and uploads to Sonatype with `autoPublish=false`: the deployment stops at VALIDATED and must be published by hand at central.sonatype.com/publishing/deployments, after checking it lists all three artifacts. Central is immutable — a published version can never be replaced. Bump the version in the parent and every module pom (`./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false`), the dependency snippets in README, `INSTALL_INSTRUCTION.md`, `PACKAGE_USAGE.md`, `MAIL_API_README.md`, and give it a `CHANGELOG.md` entry first. Dry run without uploading: `DEPLOY_MVN.md` step 1.
-
-`scripts/publish.sh` targets GitHub Packages, which `pom.xml` has no `distributionManagement` for; it fails at deploy and is not the release path.
 
 ## Renaming the Project
 
