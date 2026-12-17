@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- child.*.inherit.append.path="false": the modules inherit url and scm as they are; by default
+     Maven appends the module's artifactId to them, which gives Central links to paths that do
+     not exist on GitHub. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+	child.project.url.inherit.append.path="false">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
 		<groupId>org.springframework.boot</groupId>
@@ -9,10 +13,11 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>kz.innlab</groupId>
-	<artifactId>auth-spring-boot-starter</artifactId>
-	<version>0.1.9</version>
-	<name>auth-spring-boot-starter</name>
-	<description>Spring Boot Starter for JWT authentication with Google, Apple, local, and phone OTP login</description>
+	<artifactId>auth-spring-boot-starter-parent</artifactId>
+	<version>0.2.0-SNAPSHOT</version>
+	<packaging>pom</packaging>
+	<name>auth-spring-boot-starter-parent</name>
+	<description>Parent of the auth and notification Spring Boot starters</description>
 	<url>https://github.com/bekzatsk/spring-boot-template</url>
 	<licenses>
 		<license>
@@ -30,19 +35,49 @@
 			<organizationUrl>https://innlab.kz</organizationUrl>
 		</developer>
 	</developers>
-	<scm>
+	<scm child.scm.connection.inherit.append.path="false"
+		child.scm.developerConnection.inherit.append.path="false"
+		child.scm.url.inherit.append.path="false">
 		<connection>scm:git:git://github.com/bekzatsk/spring-boot-template.git</connection>
 		<developerConnection>scm:git:ssh://github.com:bekzatsk/spring-boot-template.git</developerConnection>
 		<url>https://github.com/bekzatsk/spring-boot-template/tree/master</url>
 		<tag>HEAD</tag>
 	</scm>
+
+	<modules>
+		<module>auth-spring-boot-starter</module>
+		<module>notification-spring-boot-starter</module>
+		<module>demo-app</module>
+	</modules>
+
 	<properties>
 		<java.version>25</java.version>
 		<kotlin.version>2.4.21</kotlin.version>
+		<!-- Only demo-app is runnable: `./mvnw -pl demo-app -am spring-boot:run` would otherwise try
+		     to run the starters, which have no main class. demo-app switches it back on. -->
+		<spring-boot.run.skip>true</spring-boot.run.skip>
 	</properties>
 
 	<dependencyManagement>
 		<dependencies>
+			<!-- The starters themselves, so the modules and demo-app refer to them without a version. -->
+			<dependency>
+				<groupId>kz.innlab</groupId>
+				<artifactId>auth-spring-boot-starter</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>kz.innlab</groupId>
+				<artifactId>auth-spring-boot-starter</artifactId>
+				<version>${project.version}</version>
+				<type>test-jar</type>
+			</dependency>
+			<dependency>
+				<groupId>kz.innlab</groupId>
+				<artifactId>notification-spring-boot-starter</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+
 			<!-- Transitive versions with known vulnerabilities, pinned to the fixed releases.
 			     Declared before the BOM import so they take precedence over it.
 			     guava (via google-api-client): GHSA-xxph-c9ww-hj94, fixed in 33.7.2.
@@ -66,212 +101,108 @@
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
+
+			<!-- UUID v7 (time-ordered) generation — RFC 9562 compliant -->
+			<dependency>
+				<groupId>com.github.f4b6a3</groupId>
+				<artifactId>uuid-creator</artifactId>
+				<version>6.1.1</version>
+			</dependency>
+			<!-- Phone number parsing and E.164 normalization -->
+			<dependency>
+				<groupId>com.googlecode.libphonenumber</groupId>
+				<artifactId>libphonenumber</artifactId>
+				<version>9.0.43</version>
+			</dependency>
+			<!-- Twilio SDK for WhatsApp + SMS OTP delivery -->
+			<dependency>
+				<groupId>com.twilio.sdk</groupId>
+				<artifactId>twilio</artifactId>
+				<version>13.2.0</version>
+			</dependency>
+			<dependency>
+				<groupId>com.google.api-client</groupId>
+				<artifactId>google-api-client</artifactId>
+				<version>2.9.2</version>
+			</dependency>
+			<!-- Firebase Admin SDK for push notifications -->
+			<dependency>
+				<groupId>com.google.firebase</groupId>
+				<artifactId>firebase-admin</artifactId>
+				<version>9.12.0</version>
+			</dependency>
+			<!-- Sanitizes HTML read from the shared IMAP inbox before it reaches an admin client. -->
+			<dependency>
+				<groupId>org.jsoup</groupId>
+				<artifactId>jsoup</artifactId>
+				<version>1.24.1</version>
+			</dependency>
+			<!-- OpenAPI / Swagger UI -->
+			<dependency>
+				<groupId>org.springdoc</groupId>
+				<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+				<version>3.2.1</version>
+			</dependency>
+			<!-- In-process SMTP/IMAP server for integration tests -->
+			<dependency>
+				<groupId>com.icegreen</groupId>
+				<artifactId>greenmail-spring</artifactId>
+				<version>2.1.15</version>
+			</dependency>
 		</dependencies>
 	</dependencyManagement>
-
-	<dependencies>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-security</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-validation</artifactId>
-		</dependency>
-		<!-- Actuator: bundled so consumers get /actuator/health out of the box -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.jetbrains.kotlin</groupId>
-			<artifactId>kotlin-reflect</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.jetbrains.kotlin</groupId>
-			<artifactId>kotlin-stdlib</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>tools.jackson.module</groupId>
-			<artifactId>jackson-module-kotlin</artifactId>
-		</dependency>
-
-		<!-- Flyway — required in Boot 4.0 (not bare flyway-core) -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-flyway</artifactId>
-		</dependency>
-		<!-- Flyway 10+ modular PostgreSQL driver support — required for PostgreSQL 18.x -->
-		<dependency>
-			<groupId>org.flywaydb</groupId>
-			<artifactId>flyway-database-postgresql</artifactId>
-		</dependency>
-
-		<!-- UUID v7 (time-ordered) generation — RFC 9562 compliant -->
-		<!-- Sanitizes HTML read from the shared IMAP inbox before it reaches an admin client. -->
-		<dependency>
-			<groupId>org.jsoup</groupId>
-			<artifactId>jsoup</artifactId>
-			<version>1.24.1</version>
-		</dependency>
-
-		<dependency>
-			<groupId>com.github.f4b6a3</groupId>
-			<artifactId>uuid-creator</artifactId>
-			<version>6.1.1</version>
-		</dependency>
-
-		<!-- Phone number parsing and E.164 normalization -->
-		<dependency>
-			<groupId>com.googlecode.libphonenumber</groupId>
-			<artifactId>libphonenumber</artifactId>
-			<version>9.0.43</version>
-		</dependency>
-
-		<!-- Twilio SDK for WhatsApp + SMS OTP delivery (transitive: consumers don't need to declare separately) -->
-		<dependency>
-			<groupId>com.twilio.sdk</groupId>
-			<artifactId>twilio</artifactId>
-			<version>13.2.0</version>
-		</dependency>
-
-		<dependency>
-			<groupId>org.postgresql</groupId>
-			<artifactId>postgresql</artifactId>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc-test</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.jetbrains.kotlin</groupId>
-			<artifactId>kotlin-test-junit5</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>com.h2database</groupId>
-			<artifactId>h2</artifactId>
-			<scope>test</scope>
-		</dependency>
-
-		<dependency>
-			<groupId>com.google.api-client</groupId>
-			<artifactId>google-api-client</artifactId>
-			<version>2.9.2</version>
-		</dependency>
-
-		<!-- Firebase Admin SDK for push notifications -->
-		<dependency>
-			<groupId>com.google.firebase</groupId>
-			<artifactId>firebase-admin</artifactId>
-			<version>9.12.0</version>
-		</dependency>
-
-		<!-- Email sending via SMTP -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-mail</artifactId>
-		</dependency>
-
-		<!-- OpenAPI / Swagger UI -->
-		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>3.2.1</version>
-		</dependency>
-		<!-- Jackson 2 stop-gap: required because swagger-core still depends on Jackson 2,
-		     while Spring Boot 4 defaults to Jackson 3. Remove when springdoc upgrades swagger-core. -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-jackson2</artifactId>
-		</dependency>
-
-		<!-- In-process SMTP/IMAP server for integration tests -->
-		<dependency>
-			<groupId>com.icegreen</groupId>
-			<artifactId>greenmail-spring</artifactId>
-			<version>2.1.15</version>
-			<scope>test</scope>
-		</dependency>
-
-		<!-- Asynchronous assertion library for integration tests -->
-		<dependency>
-			<groupId>org.awaitility</groupId>
-			<artifactId>awaitility-kotlin</artifactId>
-			<scope>test</scope>
-		</dependency>
-	</dependencies>
 
 	<build>
 		<sourceDirectory>${project.basedir}/src/main/kotlin</sourceDirectory>
 		<testSourceDirectory>${project.basedir}/src/test/kotlin</testSourceDirectory>
-		<plugins>
-			<!-- The application*.yaml files configure this repository's own runnable app. Packaged,
-			     they load into every consumer that lacks a file of the same name: a consumer
-			     running with the dev profile and no application-dev.yaml of its own got the
-			     fixed 123456 login codes. They stay in target/classes for spring-boot:run. -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-jar-plugin</artifactId>
-				<configuration>
-					<excludes>
-						<exclude>application*.yaml</exclude>
-						<exclude>application*.yml</exclude>
-						<exclude>application*.properties</exclude>
-						<!-- Key material must never ship, whatever ends up in resources. -->
-						<exclude>**/*.p12</exclude>
-						<exclude>**/*.jks</exclude>
-						<exclude>**/*.pem</exclude>
-						<exclude>**/*.key</exclude>
-					</excludes>
-				</configuration>
-			</plugin>
-			<plugin>
-				<groupId>org.jetbrains.kotlin</groupId>
-				<artifactId>kotlin-maven-plugin</artifactId>
-				<configuration>
-					<args>
-						<arg>-Xjsr305=strict</arg>
-					</args>
-					<compilerPlugins>
-						<plugin>spring</plugin>
-						<plugin>jpa</plugin>
-						<plugin>all-open</plugin>
-					</compilerPlugins>
-					<pluginOptions>
-						<option>all-open:annotation=jakarta.persistence.Entity</option>
-						<option>all-open:annotation=jakarta.persistence.MappedSuperclass</option>
-						<option>all-open:annotation=jakarta.persistence.Embeddable</option>
-					</pluginOptions>
-				</configuration>
-				<dependencies>
-					<dependency>
-						<groupId>org.jetbrains.kotlin</groupId>
-						<artifactId>kotlin-maven-allopen</artifactId>
-						<version>${kotlin.version}</version>
-					</dependency>
-					<dependency>
-						<groupId>org.jetbrains.kotlin</groupId>
-						<artifactId>kotlin-maven-noarg</artifactId>
-						<version>${kotlin.version}</version>
-					</dependency>
-				</dependencies>
-			</plugin>
-		</plugins>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.jetbrains.kotlin</groupId>
+					<artifactId>kotlin-maven-plugin</artifactId>
+					<configuration>
+						<args>
+							<arg>-Xjsr305=strict</arg>
+						</args>
+						<compilerPlugins>
+							<plugin>spring</plugin>
+							<plugin>jpa</plugin>
+							<plugin>all-open</plugin>
+						</compilerPlugins>
+						<pluginOptions>
+							<option>all-open:annotation=jakarta.persistence.Entity</option>
+							<option>all-open:annotation=jakarta.persistence.MappedSuperclass</option>
+							<option>all-open:annotation=jakarta.persistence.Embeddable</option>
+						</pluginOptions>
+					</configuration>
+					<dependencies>
+						<dependency>
+							<groupId>org.jetbrains.kotlin</groupId>
+							<artifactId>kotlin-maven-allopen</artifactId>
+							<version>${kotlin.version}</version>
+						</dependency>
+						<dependency>
+							<groupId>org.jetbrains.kotlin</groupId>
+							<artifactId>kotlin-maven-noarg</artifactId>
+							<version>${kotlin.version}</version>
+						</dependency>
+					</dependencies>
+				</plugin>
+				<!-- Key material must never ship, whatever ends up in a module's resources. -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-jar-plugin</artifactId>
+					<configuration>
+						<excludes>
+							<exclude>**/*.p12</exclude>
+							<exclude>**/*.jks</exclude>
+							<exclude>**/*.pem</exclude>
+							<exclude>**/*.key</exclude>
+						</excludes>
+					</configuration>
+				</plugin>
+			</plugins>
+		</pluginManagement>
 	</build>
 
 	<profiles>
@@ -294,7 +225,8 @@
 						</executions>
 					</plugin>
 
-					<!-- Empty javadoc jar (Maven Central requires *-javadoc.jar; Kotlin uses KDoc, not Javadoc) -->
+					<!-- Empty javadoc jar (Maven Central requires *-javadoc.jar; Kotlin uses KDoc, not Javadoc).
+					     The directory is the root's .empty-javadoc, whichever module is built. -->
 					<plugin>
 						<groupId>org.apache.maven.plugins</groupId>
 						<artifactId>maven-jar-plugin</artifactId>
@@ -308,7 +240,7 @@
 								</goals>
 								<configuration>
 									<classifier>javadoc</classifier>
-									<classesDirectory>${project.basedir}/.empty-javadoc</classesDirectory>
+									<classesDirectory>${maven.multiModuleProjectDirectory}/.empty-javadoc</classesDirectory>
 								</configuration>
 							</execution>
 						</executions>
@@ -339,7 +271,8 @@
 						</executions>
 					</plugin>
 
-					<!-- Central Portal publishing -->
+					<!-- Central Portal publishing. One bundle for the whole reactor: this parent pom and
+					     the two starters. demo-app is a runnable example and is never published. -->
 					<plugin>
 						<groupId>org.sonatype.central</groupId>
 						<artifactId>central-publishing-maven-plugin</artifactId>
@@ -349,6 +282,9 @@
 							<publishingServerId>central</publishingServerId>
 							<autoPublish>false</autoPublish>
 							<waitUntil>validated</waitUntil>
+							<excludeArtifacts>
+								<excludeArtifact>demo-app</excludeArtifact>
+							</excludeArtifacts>
 						</configuration>
 					</plugin>
 				</plugins>

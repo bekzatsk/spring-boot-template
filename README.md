@@ -121,8 +121,8 @@ docker compose up -d
 ./mvnw spring-boot:run
 ```
 
-To run this repository's own app locally, use the dev profile: `SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run`.
-It connects to `template` / `template` on database `template`, the same defaults `docker-compose.yml`
+To run this repository's own app (the `demo-app` module) locally, use the dev profile:
+`SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run`. It connects to `template` / `template` on database `template`, the same defaults `docker-compose.yml`
 creates, so no environment variables are needed.
 
 If you copy `.env.example` to `.env`, Docker Compose reads it by itself but Spring does not. Export it
@@ -130,7 +130,7 @@ before starting the app, or the passwords will differ:
 
 ```bash
 set -a; source .env; set +a
-SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run
 ```
 
 The `postgres_data` volume keeps the credentials it was first created with. After changing
@@ -718,14 +718,14 @@ Production profiles are `prod` and `production` by default (`app.security.produc
 ## Running Starter Tests
 
 ```bash
-# All tests (H2 in-memory, no Docker)
-./mvnw test
+# All tests of every module (H2 in-memory, no Docker)
+./mvnw verify
 
-# Single test class
-./mvnw test -pl . -Dtest=AccountManagementIntegrationTest
+# Single test class (core module; notification tests live in notification-spring-boot-starter)
+./mvnw test -pl auth-spring-boot-starter -Dtest=AccountManagementIntegrationTest
 
 # Single test method
-./mvnw test -pl . -Dtest=AccountManagementIntegrationTest#testChangePasswordSuccess
+./mvnw test -pl auth-spring-boot-starter -Dtest=AccountManagementIntegrationTest#testChangePasswordSuccess
 ```
 
 ---

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>kz.innlab</groupId>
+		<artifactId>auth-spring-boot-starter-parent</artifactId>
+		<version>0.2.0-SNAPSHOT</version>
+	</parent>
+	<artifactId>demo-app</artifactId>
+	<name>demo-app</name>
+	<description>Runnable example application on both starters; not published</description>
+
+	<properties>
+		<!-- A runnable example, never an artifact: kept out of deploy here and out of the
+		     Central bundle by excludeArtifacts in the parent's release profile. -->
+		<maven.deploy.skip>true</maven.deploy.skip>
+		<spring-boot.run.skip>false</spring-boot.run.skip>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>kz.innlab</groupId>
+			<artifactId>auth-spring-boot-starter</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>kz.innlab</groupId>
+			<artifactId>notification-spring-boot-starter</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<!-- Swagger UI at /swagger-ui.html (application-dev.yaml makes the API docs public) -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+		</dependency>
+
+		<!-- DemoAppSmokeTest: the dev profile on H2 instead of the Docker PostgreSQL -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.jetbrains.kotlin</groupId>
+			<artifactId>kotlin-test-junit5</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.jetbrains.kotlin</groupId>
+				<artifactId>kotlin-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+</project>

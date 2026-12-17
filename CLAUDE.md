@@ -15,16 +15,16 @@ docker compose up -d
 # Run application (dev profile must be set explicitly — no default profile for safety)
 # Dev DB defaults (template/template) match docker-compose.yml; with a .env, run `set -a; source .env; set +a` first (Spring does not read .env)
 # A postgres_data volume created with other credentials needs `docker compose down -v`
-SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run
 
-# Run all tests (H2 in-memory, no Docker needed)
-./mvnw test
+# Run all tests of every module (H2 in-memory, no Docker needed)
+./mvnw verify
 
-# Run a single test class
-./mvnw test -pl . -Dtest=AccountManagementIntegrationTest
+# Run a single test class (in the module that holds it)
+./mvnw test -pl auth-spring-boot-starter -Dtest=AccountManagementIntegrationTest
 
 # Run a single test method
-./mvnw test -pl . -Dtest=AccountManagementIntegrationTest#testChangePasswordSuccess
+./mvnw test -pl auth-spring-boot-starter -Dtest=AccountManagementIntegrationTest#testChangePasswordSuccess
 
 # Compile only
 ./mvnw clean compile
@@ -34,7 +34,13 @@ Server runs on port **7070**. Swagger UI at `/swagger-ui.html`.
 
 ## Architecture
 
-The codebase is organized into three domain modules under `src/main/kotlin/kz/innlab/starter/`:
+A Maven reactor (parent `pom.xml`, `auth-spring-boot-starter-parent`) with three modules:
+
+- **`auth-spring-boot-starter/`** - the core: authentication, user, shared, config, the core's `autoconfigure/`, `db/migration-auth/` (all migrations, notification tables included). `spring-boot-starter-mail` is `optional`; no Firebase.
+- **`notification-spring-boot-starter/`** - the package `kz.innlab.starter.notification` and its own `AutoConfiguration.imports`; depends on the core. Its tests get the core's shared test utilities (`ConsumerContext.kt`, the scanning test `AuthStarterApplication`, the H2 `application.yaml`) from the core's `test-jar`, whose contents are an explicit include list in the core's pom.
+- **`demo-app/`** - `AuthStarterApplication` and `application*.yaml`; depends on both starters; never published.
+
+Packages are the same as before the split. The domain modules under `kz/innlab/starter/`:
 
 - **authentication/** - All auth flows (local, Google, Apple, phone OTP), token management (JWT + refresh token rotation), account management (password/email/phone change), verification codes
 - **notification/** - Firebase Cloud Messaging push notifications and email sending/receiving (SMTP/IMAP)
@@ -87,7 +93,7 @@ Cross-cutting concerns:
 - **Identity changes need re-authentication**: change-email/phone requests require `currentPassword` or a `REAUTH` code (`/users/me/reauth/request`); accounts with no password, email or phone may add one only within 5 minutes of login, judged by the access token's `auth_time` claim, which `refresh_tokens.authenticated_at` carries across rotations.
 - **Admin authorization is double**: URL rules in `SecurityConfig` (module rules via `AuthorizationRulesCustomizer` beans — the notification paths live in `NotificationAuthorizationRules` — applied after the core's admin rules and before every `permitAll`) and `@PreAuthorize("hasRole('ADMIN')")` on the handlers (`MethodSecurityConfig`), so admin endpoints stay closed if the starter's chain is disabled or replaced. Account-handover admin actions also need a recent login (`auth_time`), enforced by `FreshLoginGuard` **inside the services** — consumers call `AdminUserService` directly, so a controller-only check is bypassed.
 - **Cookie mode never feeds the access cookie to the resource server's `BearerTokenResolver`**: the resource server exempts from CSRF every request its resolver finds a token in. `AccessTokenCookieFilter` copies the cookie into the `Authorization` header after `CsrfFilter`. Test CSRF with the access cookie, not only the refresh cookie.
-- **`src/main/resources/application*.yaml` are for this repo's runnable app only** and are excluded from the jar (`maven-jar-plugin`); CI fails if they ship. Starter defaults belong in the `@ConfigurationProperties` classes.
+- **`application*.yaml` are for this repo's runnable app only** and live in `demo-app`; CI fails if one ships in either starter jar. Starter defaults belong in the `@ConfigurationProperties` classes.
 - **Admin-only endpoints**: `/api/v1/admin/**`, `POST /api/v1/notifications/send/topic` (broadcast), `/api/v1/mail/inbox/**` (shared org mailbox), `/api/v1/mail/send/**` (outbound mail from the app domain), `/actuator/**` except health.
 - **Ownership checks**: push send/multicast and topic subscribe only accept FCM tokens registered to the caller. An FCM token is unique; registering one another user holds takes it over.
 - **Rate limits**: Telegram resend has a server-side cooldown plus a per-session cap; mail send has a per-user hourly quota and attachment caps (`app.mail.limits.*`).
@@ -101,19 +107,19 @@ Tests use H2 in-memory DB with Flyway disabled and `create-drop` DDL. External d
 
 ## Database Migrations
 
-Flyway migrations in `src/main/resources/db/migration-auth/` (V1 through V20), applied to the `auth` schema by the starter's own Flyway bean (`AuthFlywayConfig`). Dev profile has `clean-on-validation-error: true`; prod uses strict validation. **Never edit a migration that shipped in a release** — every database that applied it fails checksum validation; add a new version instead.
+Flyway migrations in `auth-spring-boot-starter/src/main/resources/db/migration-auth/` (V1 through V20), applied to the `auth` schema by the starter's own Flyway bean (`AuthFlywayConfig`). Dev profile has `clean-on-validation-error: true`; prod uses strict validation. **Never edit a migration that shipped in a release** — every database that applied it fails checksum validation; add a new version instead.
 
 The test suite never executes migrations (H2 `create-drop`), so a broken migration passes `./mvnw test`. CI (`.github/workflows/ci.yml`) has a separate job that applies every migration to PostgreSQL 18 and fails if any entity table lacks a `version` column — when adding a new entity, add its table to that job's `entity_tables` list.
 
 ## Releasing
 
-This is a library (`kz.innlab:auth-spring-boot-starter`) published to **Maven Central**, registered via `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. `AuthStarterApplication` exists only for local running. CI runs `./mvnw verify`. Full steps: `DEPLOY_MVN.md`.
+Two libraries (`kz.innlab:auth-spring-boot-starter`, `kz.innlab:notification-spring-boot-starter`, plus their parent pom) published to **Maven Central**, each registered via its own `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. `demo-app` exists only for local running. CI runs `./mvnw verify` from the root. Full steps: `DEPLOY_MVN.md`.
 
 ```bash
 JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./mvnw clean deploy -P release -DskipTests
 ```
 
-The `release` profile signs with GPG and uploads to Sonatype with `autoPublish=false`: the deployment stops at VALIDATED and must be published by hand at central.sonatype.com/publishing/deployments. Central is immutable — a published version can never be replaced. Bump the version in `pom.xml`, README, `INSTALL_INSTRUCTION.md`, and give it a `CHANGELOG.md` entry first.
+The `release` profile signs with GPG and uploads to Sonatype with `autoPublish=false`: the deployment stops at VALIDATED and must be published by hand at central.sonatype.com/publishing/deployments. Central is immutable — a published version can never be replaced. Bump the version in every `pom.xml` (`./mvnw versions:set`), README, `INSTALL_INSTRUCTION.md`, and give it a `CHANGELOG.md` entry first.
 
 `scripts/publish.sh` targets GitHub Packages, which `pom.xml` has no `distributionManagement` for; it fails at deploy and is not the release path.
 
