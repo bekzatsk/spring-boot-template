@@ -748,11 +748,16 @@ Production profiles are `prod` and `production` by default (`app.security.produc
 # All tests of every module (H2 in-memory, no Docker)
 ./mvnw verify
 
+# One module
+./mvnw test -pl auth-spring-boot-starter
+./mvnw test -pl notification-spring-boot-starter -am   # -am builds the core first
+
 # Single test class (core module; notification tests live in notification-spring-boot-starter)
 ./mvnw test -pl auth-spring-boot-starter -Dtest=AccountManagementIntegrationTest
+./mvnw test -pl notification-spring-boot-starter -am -Dtest=MailIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false
 
-# Single test method
-./mvnw test -pl auth-spring-boot-starter -Dtest=AccountManagementIntegrationTest#testChangePasswordSuccess
+# Single test method (names are backticked sentences: quote the pattern; 0 tests run = no match)
+./mvnw test -pl auth-spring-boot-starter -Dtest='AccountManagementIntegrationTest#change password success*'
 ```
 
 ---
