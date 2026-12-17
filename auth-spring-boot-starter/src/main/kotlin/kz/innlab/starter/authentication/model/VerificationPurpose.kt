@@ -2,7 +2,7 @@ package kz.innlab.starter.authentication.model
 
 /**
  * What a one-time code is for. Every trait of a purpose is declared on its entry, so a new purpose
- * is added here and nowhere else; `PurposePoliciesTest` fails until its expected traits are listed.
+ * is added here and nowhere else; `VerificationPurposeTraitsIntegrationTest` fails until its expected traits are listed.
  *
  * @property identifierKind what the identifier is, and so how it is normalized.
  * @property shortLived the code is read off a screen and typed in at once: 5 minutes instead of 15
