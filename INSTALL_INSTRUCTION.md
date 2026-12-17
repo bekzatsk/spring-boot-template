@@ -497,15 +497,12 @@ cd /path/to/{projectName}/backend && ./mvnw spring-boot:run
    </settings>
    ```
 
-4. **Bump version** в parent `pom.xml` и во всех модулях (no `-SNAPSHOT` — Maven Central rejects snapshots):
-   ```bash
-   ./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false
-   ```
+4. **Версия** записана в одном месте — свойство `revision` в parent `pom.xml` (CI-friendly: `<version>${revision}</version>` у parent и в `<parent>` каждого модуля). В `master` всегда следующий релиз как `X.Y.Z-SNAPSHOT` и раздел `## X.Y.Z` в `CHANGELOG.md`; PR с повышением версии перед релизом не нужен, релиз собирается с `-Drevision=X.Y.Z` (без `-SNAPSHOT` — Maven Central rejects snapshots). `versions:set` не использовать: после релиза PR в `master` меняет `<revision>` на следующий `-SNAPSHOT`, добавляет раздел в `CHANGELOG.md` и переводит сниппеты зависимостей на выпущенную версию.
 
-5. **Deploy.** Обычный путь — Flux CI после мержа bump в `master`: CI/CD → Run pipeline на `master` с переменной KEY `RELEASE_VERSION`, value `X.Y.Z`, пайплайн `.flux-ci.yml` проверяет версию и состав bundle, затем job `deploy` сам (без Play и подтверждения) прогоняет тесты, подписывает и загружает до VALIDATED (protected-переменные Flux) — Run pipeline с верной версией уже означает загрузку в Central; тег `vX.Y.Z` — руками после Publish. См. [DEPLOY_MVN.md](DEPLOY_MVN.md). Запасной ручной путь — из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; с 0.2.1 их pom без `<parent>` (flatten-maven-plugin), parent pom и `demo-app` не публикуются. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
+5. **Deploy.** Обычный путь — Flux CI: CI/CD → Run pipeline на `master` **без переменных**; job `check` вычисляет версию из pom (`X.Y.Z-SNAPSHOT` → `X.Y.Z`) и падает, если она уже есть в Central, пайплайн `.flux-ci.yml` проверяет состав bundle, затем job `deploy` сам (без Play и подтверждения) прогоняет тесты, подписывает и загружает до VALIDATED (protected-переменные Flux) — Run pipeline на `master` уже означает загрузку в Central; тег `vX.Y.Z` и PR с `revision` → следующий `-SNAPSHOT` — руками после Publish. См. [DEPLOY_MVN.md](DEPLOY_MVN.md). Запасной ручной путь — из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; с 0.2.1 их pom без `<parent>` (flatten-maven-plugin), parent pom и `demo-app` не публикуются. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
    ```bash
    export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
-   ./mvnw clean deploy -P release -DskipTests
+   ./mvnw clean deploy -P release -Drevision=X.Y.Z -DskipTests
    ```
 
 6. **Manual publish** на https://central.sonatype.com/publishing/deployments → find deployment → click **Publish**.
@@ -524,7 +521,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-Both starters (and the build's parent pom) go to `~/.m2/repository` (at the version in `pom.xml`, `0.2.1-SNAPSHOT` on `master` until 0.2.1 is released). Works only on your machine.
+Both starters (and the build's parent pom) go to `~/.m2/repository` (at the `revision` in the parent `pom.xml`, `0.2.1-SNAPSHOT` on `master` until 0.2.1 is released; every installed pom carries the resolved version, not `${revision}`). Works only on your machine.
 
 ### Option C: GitHub Packages
 

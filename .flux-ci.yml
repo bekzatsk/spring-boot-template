@@ -1,22 +1,21 @@
 # Release to Maven Central from Flux CI. Only the release lives here: build and test on every
 # push/PR stay in GitHub Actions (.github/workflows/ci.yml, security-scan.yml).
 #
-# Run it from Flux → CI/CD → Run pipeline on `master` with the variable KEY RELEASE_VERSION,
-# value X.Y.Z (e.g. 0.2.1), after the version bump is merged. check, stage and deploy then run one
-# after another without a click: a run with the right version uploads to Central. One bundle
+# Run it from Flux → CI/CD → Run pipeline on `master`, without variables. The version comes from
+# the revision property in pom.xml: master holds X.Y.Z-SNAPSHOT (and a "## X.Y.Z" section in
+# CHANGELOG.md), the pipeline releases X.Y.Z; no version-bump PR before a release. check works the
+# version out and checks it, stage and deploy build with -Drevision=X.Y.Z, one after another
+# without a click: a Run pipeline on master uploads to Central. One bundle
 # (auth-spring-boot-starter, notification-spring-boot-starter; the parent pom is not published
 # since 0.2.1) stops at VALIDATED (autoPublish=false in the `release` profile); Publish stays a
 # manual click on central.sonatype.com. Process and variables: DEPLOY_MVN.md.
 #
-# No spec:inputs: the Run pipeline form does not show them, it takes variables.
-# Flux has no tag pipelines: the tag vX.Y.Z is pushed by hand after publishing.
+# Flux has no tag pipelines and the pipeline pushes nothing to git: the tag vX.Y.Z and the bump of
+# revision to the next -SNAPSHOT are done by hand after publishing (deploy prints the commands).
 stages: [check, stage, deploy]
 
 variables:
   MAVEN_OPTS: "-Dstyle.color=never"
-  RELEASE_VERSION:
-    value: ""
-    description: "Release version without the v, e.g. 0.2.1. Must equal the version of every pom on master."
 
 # Manual runs (Run pipeline button or API) of the default branch only. A push trigger enabled some
 # day does not start a release, and a branch without the protected variables never reaches deploy.
@@ -36,30 +35,41 @@ workflow:
     - export MAVEN_ARGS="-Dmaven.repo.local=$PWD/.m2-release/repository"
     - |
       missing=""
+      command -v curl >/dev/null || missing="$missing curl"
       command -v unzip >/dev/null || missing="$missing unzip"
       command -v gpg >/dev/null || missing="$missing gnupg"
       if [ -n "$missing" ]; then
         apt-get update -qq && apt-get install -y -qq --no-install-recommends $missing >/dev/null
       fi
 
-# RELEASE_VERSION is set, every pom has that version (not a -SNAPSHOT), CHANGELOG.md has its section.
+# The release version: the revision from pom.xml with -SNAPSHOT cut off (0.2.1-SNAPSHOT → 0.2.1).
+# It must be X.Y.Z, every module inherits it, CHANGELOG.md has its section, Maven Central does not
+# have it yet (a network error fails the job). A RELEASE_VERSION passed to Run pipeline anyway must
+# equal it, so the version has one source. Computed once, here, and handed to stage and deploy as a
+# dotenv report (RELEASE_VERSION=X.Y.Z): they take check's artifacts through `needs`, and a pipeline
+# variable, which would override the dotenv, can only be the same value.
 check:
   extends: .release
   stage: check
   timeout: 15m
   script:
-    - 'test -n "$RELEASE_VERSION" || { echo "RELEASE_VERSION is not set. Run pipeline: KEY RELEASE_VERSION, value X.Y.Z"; exit 1; }'
-    - scripts/ci/check-release-version.sh "v$RELEASE_VERSION"
+    - scripts/ci/check-release-version.sh release.env
+  artifacts:
+    reports:
+      dotenv: release.env
+    expire_in: 30 days
 
 # A dry run without credentials (empty settings) and without signing: nothing can be uploaded.
 # It shows what the real deploy would bundle before anything is sent.
 stage:
   extends: .release
   stage: stage
+  needs: [check]
   timeout: 30m
   script:
+    - 'test -n "$RELEASE_VERSION" || { echo "RELEASE_VERSION did not come from check (reports:dotenv)"; exit 1; }'
     - printf '<settings/>\n' > empty-settings.xml
-    - ./mvnw -B --no-transfer-progress -s empty-settings.xml -P release clean deploy -DskipTests -Dgpg.skip -DskipUpload=true
+    - ./mvnw -B --no-transfer-progress -s empty-settings.xml -P release clean deploy -Drevision="$RELEASE_VERSION" -DskipTests -Dgpg.skip -DskipUpload=true
     - scripts/ci/check-staged-bundle.sh "$RELEASE_VERSION"
     - scripts/ci/check-starter-jars.sh
 
@@ -75,6 +85,7 @@ deploy:
   retry: 0
   timeout: 60m
   script:
+    - 'test -n "$RELEASE_VERSION" || { echo "RELEASE_VERSION did not come from check (reports:dotenv)"; exit 1; }'
     - |
       for name in CENTRAL_TOKEN_USERNAME CENTRAL_TOKEN_PASSWORD GPG_PRIVATE_KEY GPG_PASSPHRASE; do
         eval "value=\${$name:-}"
@@ -97,13 +108,16 @@ deploy:
       </settings>
       EOF
     - export MAVEN_GPG_PASSPHRASE="$GPG_PASSPHRASE"
-    - ./mvnw -B --no-transfer-progress -s central-settings.xml clean deploy -P release
+    - ./mvnw -B --no-transfer-progress -s central-settings.xml clean deploy -P release -Drevision="$RELEASE_VERSION"
     - |
       echo "$RELEASE_VERSION is VALIDATED on Maven Central."
       echo "Next: open https://central.sonatype.com/publishing/deployments, check that the deployment lists"
       echo "auth-spring-boot-starter and notification-spring-boot-starter (and no parent pom),"
-      echo "then click Publish. After it is published, tag the release by hand:"
-      echo "  git tag v$RELEASE_VERSION $CI_COMMIT_SHA && git push origin v$RELEASE_VERSION"
+      echo "then click Publish. After it is published, by hand:"
+      echo "  1. tag the release: git tag v$RELEASE_VERSION $CI_COMMIT_SHA && git push origin v$RELEASE_VERSION"
+      echo "  2. a PR into master: <revision> in pom.xml to the next X.Y.Z-SNAPSHOT and a new '## X.Y.Z'"
+      echo "     section in CHANGELOG.md (date the $RELEASE_VERSION heading). Until then check refuses"
+      echo "     to run again: $RELEASE_VERSION is on Central."
   # `*` stays inside one directory and a trailing slash matched nothing ("no files matched"):
   # the pattern names the files under each module's report directory.
   artifacts:

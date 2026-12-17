@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Local self-test of the release checks (no network for the bundle and jar cases, no upload).
+# Local self-test of the release checks (no upload; Maven Central is a stub, only Maven itself
+# may download the help plugin).
 #
 # Usage (from the repository root): scripts/ci/test-release-checks.sh
 #
@@ -27,52 +28,104 @@ expect() { # <pass|message to expect> <description> <command...>
   failures=$((failures + 1))
 }
 
-# --- version / tag -------------------------------------------------------------------------
-# Versions and CHANGELOG are fixtures, independent of the repository's own version (SNAPSHOT
-# between releases, a release version on the tagged commit) and of its CHANGELOG.
-current=$(sed -n 's:^\t<version>\(.*\)</version>:\1:p' pom.xml | head -1)
-[ -n "$current" ] || { echo "cannot read the parent version from pom.xml"; exit 1; }
-current_re=$(printf '%s' "$current" | sed 's/[.]/\\./g')
+# --- release version -----------------------------------------------------------------------
+# The revision and CHANGELOG are fixtures, independent of the repository's own version and
+# CHANGELOG. Maven Central is never contacted: a stub curl first on PATH answers with the HTTP
+# code in STUB_CURL_CODE, or fails like curl does without network (STUB_CURL_EXIT), and logs the
+# URLs it was asked for.
+grep -q '<revision>[^<]*</revision>' pom.xml || { echo "cannot find <revision> in pom.xml"; exit 1; }
 
-copy_repo() { # <dir> <version>: poms and wrapper with every pom at <version>, fixture CHANGELOG
+copy_repo() { # <dir> <revision>: poms and wrapper with the given revision, fixture CHANGELOG
   mkdir -p "$1"
   (cd "$root" && tar -cf - mvnw .mvn pom.xml */pom.xml) | tar -xf - -C "$1"
-  for pom in "$1"/pom.xml "$1"/*/pom.xml; do
-    sed -i.bak "s:<version>$current_re</version>:<version>$2</version>:" "$pom" && rm "$pom.bak"
-    grep -qF "<version>$2</version>" "$pom" || { echo "cannot set version $2 in $pom"; exit 1; }
-  done
+  sed -i.bak "s:<revision>[^<]*</revision>:<revision>$2</revision>:" "$1/pom.xml" && rm "$1/pom.xml.bak"
+  grep -qF "<revision>$2</revision>" "$1/pom.xml" || { echo "cannot set revision $2 in $1/pom.xml"; exit 1; }
   printf '# Changelog\n\n## 7.4.0\n\nNext.\n\n## 7.3.1 — 2026-01-02\n\nFixture.\n' > "$1/CHANGELOG.md"
 }
 in_dir() { local dir=$1; shift; (cd "$dir" && "$@"); }
 
-copy_repo "$work/snapshot" 7.3.1-SNAPSHOT
-expect "SNAPSHOT version" "fails on a -SNAPSHOT tag" \
-  in_dir "$work/snapshot" "$ci/check-release-version.sh" v7.3.1-SNAPSHOT
-expect "tag 'v7.3.1' expects '7.3.1'" "fails when the poms are still -SNAPSHOT" \
-  in_dir "$work/snapshot" "$ci/check-release-version.sh" v7.3.1
+# The stub replaces every curl on PATH, including the one mvnw uses to download Maven itself on a
+# machine that has never run it (a fresh CI runner): fetch the wrapper's Maven once, with the real
+# curl, before any stubbed run.
+"$root/mvnw" -q --version > /dev/null 2>&1 || { echo "mvnw cannot start Maven"; exit 1; }
 
-copy_repo "$work/release" 7.3.1
-expect pass "passes when tag, poms and CHANGELOG agree (dated heading)" \
-  in_dir "$work/release" "$ci/check-release-version.sh" v7.3.1
-expect "tag 'v7.3.2' expects '7.3.2'" "fails when the tag differs from the poms" \
-  in_dir "$work/release" "$ci/check-release-version.sh" v7.3.2
-expect "does not start with v" "fails on a tag without v" \
-  in_dir "$work/release" "$ci/check-release-version.sh" 7.3.1
+stub=$work/stub-bin
+mkdir -p "$stub"
+cat > "$stub/curl" <<'STUB'
+#!/usr/bin/env bash
+for arg; do case $arg in http*://*) echo "$arg" >> "$STUB_CURL_LOG" ;; esac; done
+if [ -n "${STUB_CURL_EXIT:-}" ]; then echo "curl: (6) Could not resolve host: repo1.maven.org" >&2; exit "$STUB_CURL_EXIT"; fi
+printf '%s' "${STUB_CURL_CODE:-404}"
+STUB
+chmod +x "$stub/curl"
+export STUB_CURL_LOG=$work/curl.log
+# check-release-version.sh with the stub curl, Central at <code> (or network down with "exit"),
+# RELEASE_VERSION as passed to Run pipeline (empty: not passed), dotenv written to <dir>/release.env.
+check_version() { # <dir> <404|200|500|exit> <RELEASE_VERSION or "">
+  local dir=$1 code=$2 passed=$3
+  : > "$STUB_CURL_LOG"
+  if [ "$code" = exit ]; then
+    (cd "$dir" && PATH="$stub:$PATH" STUB_CURL_EXIT=6 RELEASE_VERSION=$passed "$ci/check-release-version.sh" release.env)
+  else
+    (cd "$dir" && PATH="$stub:$PATH" STUB_CURL_CODE=$code RELEASE_VERSION=$passed "$ci/check-release-version.sh" release.env)
+  fi
+}
+dotenv_is() { # <dir> <version>: the dotenv the check left for stage and deploy
+  [ "$(cat "$1/release.env")" = "RELEASE_VERSION=$2" ] || { echo "release.env: $(cat "$1/release.env" 2>&1)"; return 1; }
+}
+asked_central() { # <url fragment>: the stub was asked for it
+  grep -qF -- "$1" "$STUB_CURL_LOG" || { echo "curl was asked for: $(cat "$STUB_CURL_LOG")"; return 1; }
+}
+
+copy_repo "$work/snapshot" 7.3.1-SNAPSHOT
+expect pass "7.3.1-SNAPSHOT releases 7.3.1 (dated CHANGELOG heading, not on Central)" \
+  check_version "$work/snapshot" 404 ""
+expect pass "  … and leaves RELEASE_VERSION=7.3.1 for stage and deploy" dotenv_is "$work/snapshot" 7.3.1
+expect pass "  … after asking Central for the core's 7.3.1 directory" \
+  asked_central "https://repo1.maven.org/maven2/kz/innlab/auth-spring-boot-starter/7.3.1/"
+expect pass "passes when RELEASE_VERSION is passed and equals the computed version" \
+  check_version "$work/snapshot" 404 7.3.1
+expect "RELEASE_VERSION '7.3.2' was passed to Run pipeline, but the pom gives 7.3.1" \
+  "fails when RELEASE_VERSION is passed and differs" \
+  check_version "$work/snapshot" 404 7.3.2
+expect "7.3.1 is already on Maven Central" "fails when the version is already on Central" \
+  check_version "$work/snapshot" 200 ""
+expect "Raise revision in pom.xml on master to the next -SNAPSHOT" "  … and says how to fix it" \
+  check_version "$work/snapshot" 200 ""
+expect "cannot check Maven Central" "fails, not skips, when Central cannot be reached" \
+  check_version "$work/snapshot" exit ""
+expect "cannot check Maven Central" "fails on an unexpected answer from Central" \
+  check_version "$work/snapshot" 500 ""
 
 copy_repo "$work/undated" 7.4.0
-expect pass "passes with an undated CHANGELOG heading" \
-  in_dir "$work/undated" "$ci/check-release-version.sh" v7.4.0
+expect pass "a revision without -SNAPSHOT is released as is (undated CHANGELOG heading)" \
+  check_version "$work/undated" 404 ""
+expect pass "  … as 7.4.0" dotenv_is "$work/undated" 7.4.0
 
-copy_repo "$work/nochangelog" 7.5.0
+copy_repo "$work/nochangelog" 7.5.0-SNAPSHOT
 expect "CHANGELOG.md has no '## 7.5.0' section" "fails without a CHANGELOG section" \
-  in_dir "$work/nochangelog" "$ci/check-release-version.sh" v7.5.0
+  check_version "$work/nochangelog" 404 ""
+
+copy_repo "$work/format" 7.3-SNAPSHOT
+expect "release version '7.3' is not X.Y.Z" "fails on a version that is not X.Y.Z" \
+  check_version "$work/format" 404 ""
 
 # A module that carries its own <version> next to the parent's.
-copy_repo "$work/module" 7.3.1
+copy_repo "$work/module" 7.3.1-SNAPSHOT
 sed -i.bak 's:<artifactId>demo-app</artifactId>:&<version>7.3.1-local</version>:' "$work/module/demo-app/pom.xml"
 rm "$work/module/demo-app/pom.xml.bak"
-expect "demo-app/pom.xml: project.version is '7.3.1-local'" "fails when a module's version differs" \
-  in_dir "$work/module" "$ci/check-release-version.sh" v7.3.1
+expect "demo-app/pom.xml: project.version is '7.3.1-local'" "fails when a module has its own version" \
+  check_version "$work/module" 404 ""
+
+# A module whose <parent><version> is written out instead of taken from the revision property:
+# with -Drevision=7.3.1 the reactor would build it against another parent.
+copy_repo "$work/literal" 7.3.1-SNAPSHOT
+sed -i.bak 's:<version>${revision}</version>:<version>7.3.1-SNAPSHOT</version>:' \
+  "$work/literal/notification-spring-boot-starter/pom.xml"
+rm "$work/literal/notification-spring-boot-starter/pom.xml.bak"
+expect "notification-spring-boot-starter/pom.xml: Maven cannot read project.parent.version with -Drevision=7.3.1" \
+  "fails when a module's parent version is not the revision property" \
+  check_version "$work/literal" 404 ""
 
 # --- staged bundle ---------------------------------------------------------------------------
 # A published pom as flatten-maven-plugin writes it: no <parent>, every dependency with a version.
@@ -142,6 +195,19 @@ sed -i.bak 's:</dependencies>:<dependency><groupId>org.jsoup</groupId><artifactI
   "$dir/$core_pom" && rm "$dir/$core_pom.bak"
 expect "$core_pom has a dependency without <version>: org.jsoup:jsoup" \
   "bundle pom with a dependency without a version fails" \
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$dir")"
+
+# A pom built without -Drevision, or flattened without resolving the revision property.
+dir=$(bundle placeholder "${full[@]}")
+sed -i.bak 's:</dependencies>:<dependency><groupId>kz.innlab</groupId><artifactId>auth-spring-boot-starter</artifactId><version>${revision}</version></dependency>&:' \
+  "$dir/$notification_pom" && rm "$dir/$notification_pom.bak"
+expect "$notification_pom still holds \${revision}" "bundle pom with an unresolved revision fails" \
+  "$ci/check-staged-bundle.sh" $v "$(zipped "$dir")"
+
+dir=$(bundle snapshot "${full[@]}")
+sed -i.bak 's:<version>4.2.0</version>:<version>0.2.1-SNAPSHOT</version>:' \
+  "$dir/$core_pom" && rm "$dir/$core_pom.bak"
+expect "$core_pom refers to a -SNAPSHOT version" "bundle pom with a -SNAPSHOT version fails" \
   "$ci/check-staged-bundle.sh" $v "$(zipped "$dir")"
 
 # --- starter jars ------------------------------------------------------------------------------

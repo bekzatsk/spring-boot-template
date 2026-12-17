@@ -35,7 +35,7 @@ jobs:
       - name: Fail if a starter jar ships application configuration or key material
         run: scripts/ci/check-starter-jars.sh
 
-      # The release checks (tag/version, Central bundle, starter jars) against fabricated cases,
+      # The release checks (release version, Central bundle, starter jars) against fabricated cases,
       # so a broken check is caught here and not at release time.
       - name: Self-test the release checks
         run: scripts/ci/test-release-checks.sh
