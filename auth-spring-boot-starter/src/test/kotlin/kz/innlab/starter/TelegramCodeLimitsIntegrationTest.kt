@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
@@ -62,6 +63,7 @@ class TelegramCodeLimitsIntegrationTest {
     @Autowired private lateinit var verificationCodeRepository: VerificationCodeRepository
     @Autowired private lateinit var rateLimiter: RateLimiter
     @Autowired private lateinit var messages: TelegramBotMessages
+    @Autowired private lateinit var jdbcTemplate: JdbcTemplate
 
     private val mapper = JsonMapper.builder().build()
     private val telegramUserId = 777000222L
@@ -132,12 +134,23 @@ class TelegramCodeLimitsIntegrationTest {
                 .content("""{"sessionId": "$sessionId"}""")
         )
 
-    /** Skips the resend cooldown the way a minute of waiting would: session and code side. */
+    /**
+     * Skips the resend cooldown the way a minute of waiting would: session and code side.
+     * The previous code's row stays: its creation time is moved back, as a minute of waiting would.
+     */
     private fun waitOutCooldown(sessionId: String) {
         val session = sessionRepository.findBySessionId(sessionId) ?: error("no session $sessionId")
         session.codeSentAt = Instant.now().minusSeconds(61)
         sessionRepository.save(session)
-        verificationCodeRepository.deleteAll()
+        waitOutCodeCooldown()
+    }
+
+    private fun waitOutCodeCooldown() {
+        val rewound = jdbcTemplate.update(
+            "UPDATE auth.verification_codes SET created_at = ? WHERE purpose = 'TELEGRAM_LOGIN'",
+            java.sql.Timestamp.from(Instant.now().minusSeconds(61))
+        )
+        check(rewound == 1) { "expected the previous code's row, found $rewound" }
     }
 
     @Test
@@ -174,9 +187,15 @@ class TelegramCodeLimitsIntegrationTest {
 
     @Test
     fun `webhook start counts against the send limit of the address that opened the session`() {
-        val sessionId = initSession()
-        repeat(2) { rateLimiter.tryAcquire("code-send:client:127.0.0.1", 2, 3600) }
+        // Spend the per-client limit of 2 through the API: a bot start and a resend.
+        val first = initSession()
+        start(first)
+        waitOutCooldown(first)
+        resend(first).andExpect(status().isOk)
+        waitOutCodeCooldown()
+        lastCode = null
 
+        val sessionId = initSession()
         start(sessionId)
 
         verify(telegramBotService).sendMessage(chatId, messages.tooManyRequests())
