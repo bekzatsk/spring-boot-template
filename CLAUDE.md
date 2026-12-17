@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Spring Boot 4.2.0 auth starters in **Kotlin 2.4.21** (Java 25) with JWT authentication, multi-provider login (Google, Apple, email+password, email OTP, phone OTP), push notifications (Firebase), and email (SMTP/IMAP). Uses PostgreSQL 18 with Flyway migrations and UUID v7 primary keys.
 
-Since 0.2.0 (`0.2.0-SNAPSHOT` on `master`) the repository is a Maven reactor that publishes two libraries — `kz.innlab:auth-spring-boot-starter` (the core) and `kz.innlab:notification-spring-boot-starter` (push, topics, preferences, mail API, IMAP) — plus a runnable, unpublished `demo-app`. Nothing lives in a root `src/` any more.
+Since 0.2.0 the repository is a Maven reactor that publishes two libraries — `kz.innlab:auth-spring-boot-starter` (the core) and `kz.innlab:notification-spring-boot-starter` (push, topics, preferences, mail API, IMAP) — plus a runnable, unpublished `demo-app`. Nothing lives in a root `src/` any more.
 
 ## Build & Run Commands
 

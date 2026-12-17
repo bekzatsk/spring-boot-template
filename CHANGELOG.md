@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 — 2026-12-17
 
 The starter is split into two artifacts: `kz.innlab:auth-spring-boot-starter` (authentication, user,
 every Flyway migration) and `kz.innlab:notification-spring-boot-starter` (push, topics, preferences,
@@ -77,7 +77,7 @@ see **Upgrading from 0.1.x**.
 ### Changed
 
 - **Notification is a separate artifact.** The build is now a multi-module Maven project, version
-  `0.2.0-SNAPSHOT`, with a parent pom (`kz.innlab:auth-spring-boot-starter-parent`) and:
+  `0.2.0`, with a parent pom (`kz.innlab:auth-spring-boot-starter-parent`) and:
   - `kz.innlab:auth-spring-boot-starter` — the core (authentication, user, shared, config, its
     auto-configuration and every Flyway migration). It no longer depends on `firebase-admin` or
     `jsoup`, and `spring-boot-starter-mail` is `optional`: without it codes go to
