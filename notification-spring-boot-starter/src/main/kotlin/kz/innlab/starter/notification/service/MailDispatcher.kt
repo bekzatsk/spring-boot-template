@@ -1,17 +1,19 @@
 package kz.innlab.starter.notification.service
 
 import kz.innlab.starter.config.MailProperties
+import kz.innlab.starter.notification.model.MailHistory
 import kz.innlab.starter.notification.model.MailStatus
 import kz.innlab.starter.notification.repository.MailHistoryRepository
 import org.slf4j.LoggerFactory
-import org.springframework.core.io.ByteArrayResource
-import org.springframework.mail.SimpleMailMessage
-import org.springframework.mail.javamail.JavaMailSender
-import org.springframework.mail.javamail.MimeMessageHelper
 import java.util.UUID
 
+/**
+ * Delivers tracked mail over its [MailTransport] — SMTP or the external HTTP service — with the
+ * retries of `app.mail.retry.*`, and records the outcome on the `mail_history` row. The one place
+ * that retries mail, whichever transport carries it.
+ */
 open class MailDispatcher(
-    private val javaMailSender: JavaMailSender,
+    private val mailTransport: MailTransport,
     private val mailHistoryRepository: MailHistoryRepository,
     private val mailProperties: MailProperties
 ) {
@@ -28,7 +30,7 @@ open class MailDispatcher(
     open fun dispatch(job: MailJob) =
         dispatchEmail(job.historyId, job.to, job.subject, job.textBody, job.htmlBody, job.attachments)
 
-    // Deliberately NOT @Transactional: SMTP attempts and retry sleeps must never pin a DB
+    // Deliberately NOT @Transactional: send attempts and retry sleeps must never pin a DB
     // connection to an open transaction. Each repository save below runs in its own short
     // transaction; a failing mail server then degrades mail delivery, not the DB pool.
     open fun dispatchEmail(
@@ -48,18 +50,30 @@ open class MailDispatcher(
             return
         }
 
-        for (attempt in 1..mailProperties.retry.maxAttempts) {
+        val maxAttempts = mailProperties.retry.maxAttempts
+        for (attempt in 1..maxAttempts) {
+            history.attempts = attempt
             try {
                 send(to, subject, textBody, htmlBody, attachments)
                 history.status = MailStatus.SENT
-                history.attempts = attempt
+                saveQuietly(history)
+                return
+            } catch (e: MailOutcomeUnknownException) {
+                // The service may have sent it: another attempt could deliver the email twice.
+                // Neither SENT nor FAILED is known, so the row stays PENDING.
+                logger.warn("Email {} may have been sent; not retrying", historyId)
+                saveQuietly(history)
+                return
+            } catch (e: UnsupportedOperationException) {
+                // The transport can never carry this message; retrying changes nothing.
+                logger.error("Email {} cannot be sent: {}", historyId, e.message)
+                history.status = MailStatus.FAILED
                 saveQuietly(history)
                 return
             } catch (e: Exception) {
-                logger.warn("Email dispatch attempt {}/{} failed for {}: {}", attempt, mailProperties.retry.maxAttempts, historyId, e.message)
-                history.attempts = attempt
+                logger.warn("Email dispatch attempt {}/{} failed for {}: {}", attempt, maxAttempts, historyId, e.message)
                 saveQuietly(history)
-                if (attempt < mailProperties.retry.maxAttempts) {
+                if (attempt < maxAttempts) {
                     try {
                         Thread.sleep(mailProperties.retry.delayMs)
                     } catch (ie: InterruptedException) {
@@ -70,12 +84,12 @@ open class MailDispatcher(
             }
         }
 
-        logger.error("Email dispatch failed after {} attempts for {}", mailProperties.retry.maxAttempts, historyId)
+        logger.error("Email dispatch failed after {} attempts for {}", history.attempts, historyId)
         history.status = MailStatus.FAILED
         saveQuietly(history)
     }
 
-    private fun saveQuietly(history: kz.innlab.starter.notification.model.MailHistory) {
+    private fun saveQuietly(history: MailHistory) {
         try {
             mailHistoryRepository.save(history)
         } catch (e: Exception) {
@@ -83,48 +97,12 @@ open class MailDispatcher(
         }
     }
 
-    /** One attempt, on the calling thread: the full message, HTML and attachments included. */
+    /** One attempt, on the calling thread, over the transport: the full message, HTML and attachments included. */
     open fun send(
         to: String,
         subject: String,
         textBody: String?,
         htmlBody: String?,
         attachments: List<EmailAttachment>
-    ) {
-        val message = javaMailSender.createMimeMessage()
-        val helper = MimeMessageHelper(message, attachments.isNotEmpty(), "UTF-8")
-        helper.setFrom(mailProperties.smtp.from)
-        helper.setTo(to)
-        helper.setSubject(subject)
-        when {
-            htmlBody != null && textBody != null -> helper.setText(textBody, htmlBody)
-            htmlBody != null -> helper.setText(htmlBody, true)
-            else -> helper.setText(textBody ?: "")
-        }
-        attachments.forEach { att ->
-            helper.addAttachment(att.filename, ByteArrayResource(att.bytes), att.contentType)
-        }
-        javaMailSender.send(message)
-    }
-
-    open fun sendDirect(to: String, subject: String, textBody: String) {
-        val message = SimpleMailMessage()
-        message.from = mailProperties.smtp.from
-        message.setTo(to)
-        message.subject = subject
-        message.text = textBody
-        javaMailSender.send(message)
-    }
-
-    /** Sends [htmlBody] with [textBody] as the plain-text alternative; plain text only when null. */
-    open fun sendDirect(to: String, subject: String, textBody: String, htmlBody: String?) {
-        if (htmlBody == null) return sendDirect(to, subject, textBody)
-        val message = javaMailSender.createMimeMessage()
-        val helper = MimeMessageHelper(message, true, "UTF-8")
-        helper.setFrom(mailProperties.smtp.from)
-        helper.setTo(to)
-        helper.setSubject(subject)
-        helper.setText(textBody, htmlBody)
-        javaMailSender.send(message)
-    }
+    ) = mailTransport.send(to, subject, textBody, htmlBody, attachments)
 }

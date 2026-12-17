@@ -5,12 +5,16 @@ import kz.innlab.starter.config.MailProperties
 import kz.innlab.starter.notification.repository.MailHistoryRepository
 import kz.innlab.starter.notification.service.ConsoleMailService
 import kz.innlab.starter.notification.service.ExternalMailService
+import kz.innlab.starter.notification.service.ExternalMailTransport
 import kz.innlab.starter.notification.service.MailDispatcher
+import kz.innlab.starter.notification.service.MailTransport
+import kz.innlab.starter.notification.service.SmtpMailTransport
 import kz.innlab.starter.notification.service.AsyncMailJobPublisher
 import kz.innlab.starter.notification.service.MailJobPublisher
 import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.SmtpMailService
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
@@ -25,59 +29,77 @@ import org.springframework.mail.javamail.JavaMailSender
  *
  * [SmtpMailService] and [ExternalMailService] also implement the core's `EmailService`. They are
  * `@Fallback` for it: a consumer's own `EmailService` bean takes the verification codes, and these
- * keep serving [MailService].
+ * keep serving [MailService]. Both are [kz.innlab.starter.notification.service.TrackedMailService]
+ * over a different [MailTransport]: history, deferral after commit, [MailJobPublisher] and the
+ * dispatcher's retries are the same for SMTP and HTTP.
  */
 @Configuration
 class MailConfig {
 
-    // --- External mail service (HTTP API) ---
+    // Declaration order matters: each condition sees only the beans declared above it.
+    // Transports first (external wins over SMTP), then the dispatcher and publisher that serve
+    // whichever transport exists, then the services.
+
+    // --- Transports: one attempt over the external HTTP service or SMTP ---
 
     @Bean
-    @Fallback
     @ConditionalOnProperty(name = ["app.mail.external.base-url"], matchIfMissing = false)
-    fun externalMailService(
-        mailProperties: MailProperties,
-        mailHistoryRepository: MailHistoryRepository,
-        afterCommitRunner: AfterCommitRunner,
-        verificationEmailMessages: VerificationEmailMessages
-    ): ExternalMailService =
-        ExternalMailService(mailProperties, mailHistoryRepository, afterCommitRunner, verificationEmailMessages)
-
-    // --- Direct SMTP (only when external is not configured) ---
+    fun externalMailTransport(mailProperties: MailProperties): ExternalMailTransport =
+        ExternalMailTransport(mailProperties)
 
     @Bean
-    @ConditionalOnMissingBean(MailService::class)
+    @ConditionalOnMissingBean(MailService::class, MailTransport::class)
     @ConditionalOnProperty(name = ["app.mail.enabled"], havingValue = "true")
+    fun smtpMailTransport(javaMailSender: JavaMailSender, mailProperties: MailProperties): SmtpMailTransport =
+        SmtpMailTransport(javaMailSender, mailProperties)
+
+    // --- Tracked delivery: retries and history, for either transport ---
+
+    @Bean
+    @ConditionalOnBean(MailTransport::class)
     fun mailDispatcher(
-        javaMailSender: JavaMailSender,
+        mailTransport: MailTransport,
         mailHistoryRepository: MailHistoryRepository,
         mailProperties: MailProperties
-    ): MailDispatcher = MailDispatcher(javaMailSender, mailHistoryRepository, mailProperties)
+    ): MailDispatcher = MailDispatcher(mailTransport, mailHistoryRepository, mailProperties)
 
     /**
-     * In-process tracked-mail delivery. Declare a [MailJobPublisher] bean to queue mail in a broker
-     * instead. Declared between mailDispatcher and smtpMailService on purpose: like mailDispatcher
-     * it exists only while no MailService does, and the next method registers one.
+     * In-process tracked-mail delivery, over SMTP or the external service alike. Declare a
+     * [MailJobPublisher] bean to queue mail in a broker instead; its listener calls
+     * [MailDispatcher.dispatch].
      */
     @Bean
-    @ConditionalOnMissingBean(MailJobPublisher::class, MailService::class)
-    @ConditionalOnProperty(name = ["app.mail.enabled"], havingValue = "true")
+    @ConditionalOnMissingBean(MailJobPublisher::class)
+    @ConditionalOnBean(MailDispatcher::class)
     fun mailJobPublisher(mailDispatcher: MailDispatcher): MailJobPublisher = AsyncMailJobPublisher(mailDispatcher)
+
+    // --- Services ---
+
+    @Bean
+    @Fallback
+    @ConditionalOnBean(ExternalMailTransport::class)
+    fun externalMailService(
+        externalMailTransport: ExternalMailTransport,
+        mailHistoryRepository: MailHistoryRepository,
+        afterCommitRunner: AfterCommitRunner,
+        verificationEmailMessages: VerificationEmailMessages,
+        mailJobPublisher: MailJobPublisher
+    ): ExternalMailService = ExternalMailService(
+        externalMailTransport, mailHistoryRepository, afterCommitRunner, mailJobPublisher, verificationEmailMessages
+    )
 
     @Bean
     @Fallback
     @ConditionalOnMissingBean(MailService::class)
-    @ConditionalOnProperty(name = ["app.mail.enabled"], havingValue = "true")
+    @ConditionalOnBean(SmtpMailTransport::class)
     fun smtpMailService(
-        mailProperties: MailProperties,
+        smtpMailTransport: SmtpMailTransport,
         mailHistoryRepository: MailHistoryRepository,
-        mailDispatcher: MailDispatcher,
         afterCommitRunner: AfterCommitRunner,
         verificationEmailMessages: VerificationEmailMessages,
         mailJobPublisher: MailJobPublisher
     ): SmtpMailService = SmtpMailService(
-        mailProperties, mailHistoryRepository, mailDispatcher, afterCommitRunner, verificationEmailMessages,
-        mailJobPublisher
+        smtpMailTransport, mailHistoryRepository, afterCommitRunner, mailJobPublisher, verificationEmailMessages
     )
 
     // --- Fallback (console logging) ---

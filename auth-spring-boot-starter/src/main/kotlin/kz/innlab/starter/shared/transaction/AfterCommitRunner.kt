@@ -39,8 +39,8 @@ class AfterCommitRunner {
     }
 
     private companion object {
-        // Static: the default constructor argument in ExternalMailService creates a second
-        // instance, and the flag must hold across instances on the same thread.
+        // Static: a hand-built service may hold its own instance, and the flag must hold across
+        // instances on the same thread.
         val runningAfterCommit: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
     }
 }

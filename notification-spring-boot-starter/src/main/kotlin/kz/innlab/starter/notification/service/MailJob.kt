@@ -5,8 +5,8 @@ import org.springframework.scheduling.annotation.Async
 import java.util.UUID
 
 /**
- * One tracked email to deliver over SMTP: what [MailDispatcher.dispatch] needs to send it and record
- * the outcome on its `mail_history` row.
+ * One tracked email to deliver over the configured [MailTransport] (SMTP or the external service):
+ * what [MailDispatcher.dispatch] needs to send it and record the outcome on its `mail_history` row.
  *
  * [attachments] carry their bytes. Kafka refuses messages over about 1 MB by default, and RabbitMQ
  * slows down with large ones: a broker publisher for mail with big attachments should store the
@@ -22,8 +22,9 @@ data class MailJob(
 )
 
 /**
- * Port between accepting a tracked email and sending it. [SmtpMailService] saves the history row,
- * then publishes a [MailJob] here after the transaction commits.
+ * Port between accepting a tracked email and sending it. [SmtpMailService] and [ExternalMailService]
+ * (both [TrackedMailService]) save the history row, then publish a [MailJob] here after the
+ * transaction commits.
  *
  * The default, [AsyncMailJobPublisher], sends on the starter's bounded executor in this process,
  * retrying per `app.mail.retry.*`. Declare a bean of this type to queue mail in a message broker
@@ -36,7 +37,7 @@ fun interface MailJobPublisher {
 
 /** In-process default: dispatches on the starter's bounded executor (`authStarterTaskExecutor`). */
 // Open, not @Component: @Async needs a subclass proxy, and a stereotype would let a package scan
-// register it where its dispatcher does not exist (no SMTP, say). Registered by the auto-configuration.
+// register it where its dispatcher does not exist (no mail transport, say). Registered by the auto-configuration.
 open class AsyncMailJobPublisher(
     private val mailDispatcher: MailDispatcher
 ) : MailJobPublisher {
