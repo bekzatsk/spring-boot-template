@@ -29,6 +29,17 @@ Release-only changes: the code and the API of both starters are the same as in 0
   which build with `-Drevision=X.Y.Z`. The bundle check also rejects poms with `${revision}` or
   `-SNAPSHOT`. After publishing: tag by hand, then a PR raising `revision` to the next `-SNAPSHOT`.
 
+### Fixed
+
+- **Consumers get guava and org.json without known vulnerabilities.** The fixed versions
+  (guava 33.8.0-jre against GHSA-xxph-c9ww-hj94, org.json 20260814 against GHSA-ghc9-756g-vrcv) were
+  pinned only in the parent's `dependencyManagement`, which a consumer's Maven never applies, so an
+  application resolved guava 33.1.0-jre (via `google-api-client`, `firebase-admin`) and org.json
+  20240303 (via `twilio`). Now the core declares both as direct compile dependencies and
+  notification declares guava, so the published poms carry the fixed versions. An application whose
+  own `dependencyManagement` (for example an imported `libraries-bom`) manages guava or org.json still
+  decides the version itself.
+
 ## 0.2.0 — 2026-12-17
 
 The starter is split into two artifacts: `kz.innlab:auth-spring-boot-starter` (authentication, user,
