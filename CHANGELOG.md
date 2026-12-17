@@ -30,6 +30,21 @@ starter.
 
 ### Changed
 
+- **Notification is a separate artifact.** The build is now a multi-module Maven project, version
+  `0.2.0-SNAPSHOT`, with a parent pom (`kz.innlab:auth-spring-boot-starter-parent`) and:
+  - `kz.innlab:auth-spring-boot-starter` — the core (authentication, user, shared, config, its
+    auto-configuration and every Flyway migration). It no longer depends on `firebase-admin` or
+    `jsoup`, and `spring-boot-starter-mail` is `optional`: without it codes go to
+    `ConsoleEmailService`; add it to send them over SMTP (`SmtpEmailService`).
+  - `kz.innlab:notification-spring-boot-starter` — the whole `kz.innlab.starter.notification`
+    package with its own `AutoConfiguration.imports`; depends on the core and brings
+    `firebase-admin`, `spring-boot-starter-mail` and `jsoup`.
+  - `demo-app` — the runnable application and its `application*.yaml`; not published. Run it with
+    `SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run`.
+
+  Packages, class names, bean names and properties are unchanged. An application that uses push
+  notifications, topics, preferences or the mail API adds `notification-spring-boot-starter` next
+  to (or instead of) `auth-spring-boot-starter`.
 - `ConsoleEmailService` moved from `kz.innlab.starter.notification.service` to
   `kz.innlab.starter.authentication.service`; update the import if you reference the class. Bean
   names are unchanged.

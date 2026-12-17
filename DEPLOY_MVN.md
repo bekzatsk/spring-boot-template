@@ -23,10 +23,16 @@ passphrase cached by `gpg-agent`.
 
 ### 1. Bump version
 
-Edit `pom.xml`:
-```xml
-<version>0.0.X</version>   <!-- no -SNAPSHOT, Maven Central rejects snapshots -->
+The build is a Maven reactor: the parent `pom.xml` at the root and the modules
+`auth-spring-boot-starter`, `notification-spring-boot-starter` and `demo-app`. Set the same version
+in all four poms (the parent's `<version>` and each module's `<parent><version>`):
+```bash
+./mvnw versions:set -DnewVersion=0.0.X -DgenerateBackupPoms=false   # no -SNAPSHOT, Maven Central rejects snapshots
 ```
+
+One deploy publishes the parent pom and both starters as a single Central deployment. `demo-app`
+is never published (`maven.deploy.skip` and `excludeArtifacts` in the `release` profile). The core's
+`-tests.jar` (shared test utilities for the notification module) is attached and goes along.
 
 Bump version refs in `INSTALL_INSTRUCTION.md`:
 ```bash
@@ -102,7 +108,7 @@ git push && git push --tags
 ## TL;DR
 
 ```bash
-# 1. bump <version> in pom.xml
+# 1. ./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false (parent + all modules)
 # 2.
 export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
 export GPG_TTY=$(tty)
