@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Fails unless the Central bundle holds exactly the core and notification, with poms a consumer
-# can resolve on their own: no <parent>, a <version> on every dependency.
+# can resolve on their own: no <parent>, a <version> on every dependency, no ${revision} and no
+# -SNAPSHOT.
 #
 # Usage (from the repository root, after a staging run):
-#   ./mvnw -s <empty settings.xml> -P release clean deploy -Dgpg.skip -DskipUpload=true
+#   ./mvnw -s <empty settings.xml> -P release clean deploy -Drevision=<version> -DskipTests -Dgpg.skip -DskipUpload=true
 #   scripts/ci/check-staged-bundle.sh <version> [bundle.zip]
 #
 # The bundle defaults to target/central-publishing/central-bundle.zip, which the
@@ -57,6 +58,13 @@ done
 # perl is part of every Debian/Ubuntu image (perl-base), the CI image included.
 for pom in $(printf '%s\n' "$entries" | grep '\.pom$'); do
   content=$(unzip -p "$bundle" "$pom" | perl -0777 -pe 's/<!--.*?-->//gs')
+  # The version is the revision property, set with -Drevision=<version> by the release build.
+  if printf '%s' "$content" | grep -qF '${revision}'; then
+    fail "$pom still holds \${revision}; build with -Drevision=$version"
+  fi
+  if printf '%s' "$content" | grep -q -- '-SNAPSHOT'; then
+    fail "$pom refers to a -SNAPSHOT version; build with -Drevision=$version"
+  fi
   if printf '%s' "$content" | grep -q '<parent>'; then
     fail "$pom has a <parent>; the parent pom is not published, so a consumer cannot resolve it"
   fi
@@ -71,4 +79,4 @@ for pom in $(printf '%s\n' "$entries" | grep '\.pom$'); do
   [ -z "$unversioned" ] || fail "$pom has a dependency without <version>: $unversioned"
 done
 
-echo "Bundle $bundle: core and notification $version, no parent, no demo-app; poms without <parent>, every dependency versioned."
+echo "Bundle $bundle: core and notification $version, no parent, no demo-app; poms without <parent>, every dependency versioned, no \${revision} or -SNAPSHOT."
