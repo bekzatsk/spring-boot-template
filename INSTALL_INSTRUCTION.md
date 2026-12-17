@@ -51,7 +51,7 @@
 > | `app.auth.rate-limit.login.window-seconds` | `300` | Window length |
 > | `app.auth.rate-limit.change-password.max-attempts` | `5` | Per user, per window |
 > | `app.auth.telegram.max-resends-per-session` | `3` | Cap on code resends per session |
-> | `app.auth.telegram.trust-forwarded-headers` | `false` | Honour `X-Forwarded-For` — only behind a trusted proxy |
+> | `app.auth.telegram.trust-forwarded-headers` | `false` | Honour `X-Forwarded-For` for every per-client limit — only behind a trusted proxy |
 > | `app.security.console-fallbacks.allow-sms` | `false` | Let `prod` start on the console SMS stub — set it when the application sends no SMS |
 > | `app.security.console-fallbacks.allow-email` | `false` | Same for verification email |
 > | `app.security.console-fallbacks.allow-mail` | `false` | Same for outgoing mail (`/api/v1/mail`) |
