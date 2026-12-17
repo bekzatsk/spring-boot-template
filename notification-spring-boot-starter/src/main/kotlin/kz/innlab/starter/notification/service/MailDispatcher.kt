@@ -44,7 +44,7 @@ open class MailDispatcher(
         // Runs on another thread long after the caller returned: the history row may be gone
         // (purged, or the owning request rolled back). Nothing to report status against, and an
         // exception here would only surface in the async handler's log.
-        val history = mailHistoryRepository.findById(historyId).orElse(null)
+        var history = mailHistoryRepository.findById(historyId).orElse(null)
         if (history == null) {
             logger.warn("Mail history {} disappeared before dispatch; skipping", historyId)
             return
@@ -56,23 +56,23 @@ open class MailDispatcher(
             try {
                 send(to, subject, textBody, htmlBody, attachments)
                 history.status = MailStatus.SENT
-                saveQuietly(history)
+                history = saveQuietly(history)
                 return
             } catch (e: MailOutcomeUnknownException) {
                 // The service may have sent it: another attempt could deliver the email twice.
                 // Neither SENT nor FAILED is known, so the row stays PENDING.
                 logger.warn("Email {} may have been sent; not retrying", historyId)
-                saveQuietly(history)
+                history = saveQuietly(history)
                 return
             } catch (e: UnsupportedOperationException) {
                 // The transport can never carry this message; retrying changes nothing.
                 logger.error("Email {} cannot be sent: {}", historyId, e.message)
                 history.status = MailStatus.FAILED
-                saveQuietly(history)
+                history = saveQuietly(history)
                 return
             } catch (e: Exception) {
                 logger.warn("Email dispatch attempt {}/{} failed for {}: {}", attempt, maxAttempts, historyId, e.message)
-                saveQuietly(history)
+                history = saveQuietly(history)
                 if (attempt < maxAttempts) {
                     try {
                         Thread.sleep(mailProperties.retry.delayMs)
@@ -86,16 +86,19 @@ open class MailDispatcher(
 
         logger.error("Email dispatch failed after {} attempts for {}", history.attempts, historyId)
         history.status = MailStatus.FAILED
-        saveQuietly(history)
+        history = saveQuietly(history)
     }
 
-    private fun saveQuietly(history: MailHistory) {
+    // Returns the saved copy: MailHistory is @Version-ed and save() merges a detached row into a
+    // new instance with the next version. Saving the old instance again failed the version check,
+    // so after a failed attempt neither SENT nor FAILED reached the database.
+    private fun saveQuietly(history: MailHistory): MailHistory =
         try {
             mailHistoryRepository.save(history)
         } catch (e: Exception) {
             logger.warn("Could not record mail status for {}: {}", history.id, e.message)
+            history
         }
-    }
 
     /** One attempt, on the calling thread, over the transport: the full message, HTML and attachments included. */
     open fun send(
