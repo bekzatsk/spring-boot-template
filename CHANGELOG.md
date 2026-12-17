@@ -35,6 +35,13 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 - `TelegramAuthMessages` (bean `telegramAuthMessages`, default `DefaultTelegramAuthMessages`): the
   `message` text of the Telegram login API's answers (`/verify` errors, `/resend`), with the
   previous Kazakh text as the default. Declare a bean to replace or translate it.
+- `ClientAddressResolver` (bean `clientAddressResolver`, package `kz.innlab.starter.shared.client`):
+  the one place the per-client limits — code sends, Telegram login sessions — get the client
+  address. The default, `RequestClientAddressResolver`, gives the current request's remote address
+  and null outside a request (then the per-client limit does not apply);
+  `app.auth.telegram.trust-forwarded-headers` still applies to the Telegram session limit only. Declare a bean to take the
+  address from elsewhere, for example for code sends from a job. `ClientAddresses.bucket` groups
+  IPv6 by /64, as before.
 - `toE164OrNull` in `kz.innlab.starter.shared.util`: E.164 from a number with or without the '+',
   null if invalid (Telegram writes it without).
 
@@ -137,6 +144,11 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `LocalAuthService`, `GoogleOAuth2Service`, `AppleOAuth2Service`, `PhoneOtpService`,
   `EmailOtpService` (`UserProvisioningService` instead of `UserService`). `TelegramAuthService` and
   `TelegramBotConversation` still take `UserService`.
+- `VerificationCodeService` and `TelegramAuthController` take the client address from
+  `ClientAddressResolver` instead of reading the request themselves; with the default resolver the
+  limits key on the same addresses as before. Constructor changes: `VerificationCodeService`
+  (`ClientAddressResolver` at the end), `TelegramAuthController` (`ClientAddressResolver` before
+  `TelegramAuthProperties`).
 
 ### Deprecated
 

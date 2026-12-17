@@ -42,6 +42,8 @@ import kz.innlab.starter.config.TelegramGatewayProperties
 import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.config.TelegramAuthProperties
 import kz.innlab.starter.config.VerificationProperties
+import kz.innlab.starter.shared.client.ClientAddressResolver
+import kz.innlab.starter.shared.client.RequestClientAddressResolver
 import kz.innlab.starter.shared.ratelimit.InMemoryRateLimiter
 import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.shared.event.ApplicationEventDomainEventPublisher
@@ -133,6 +135,16 @@ class AuthCoreAutoConfiguration {
         verificationCodeRepository: VerificationCodeRepository
     ): VerificationAttemptRecorder = VerificationAttemptRecorder(verificationCodeRepository)
 
+    /**
+     * Where the per-client limits find the client: the current request's remote address, null
+     * outside a request. `X-Forwarded-For` is not read here — the code-send limit never honoured it;
+     * `app.auth.telegram.trust-forwarded-headers` stays a Telegram-session setting
+     * (TelegramAuthController). A consumer's ClientAddressResolver bean replaces it.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    fun clientAddressResolver(): ClientAddressResolver = RequestClientAddressResolver()
+
     @Bean
     @ConditionalOnMissingBean
     fun verificationCodeService(
@@ -142,10 +154,11 @@ class AuthCoreAutoConfiguration {
         verificationProperties: VerificationProperties,
         rateLimiter: RateLimiter,
         rateLimitProperties: RateLimitProperties,
-        telegramProperties: TelegramAuthProperties
+        telegramProperties: TelegramAuthProperties,
+        clientAddressResolver: ClientAddressResolver
     ): VerificationCodeService = VerificationCodeService(
         verificationCodeRepository, attemptRecorder, passwordEncoder, verificationProperties,
-        rateLimiter, rateLimitProperties, telegramProperties
+        rateLimiter, rateLimitProperties, telegramProperties, clientAddressResolver
     )
 
     @Bean

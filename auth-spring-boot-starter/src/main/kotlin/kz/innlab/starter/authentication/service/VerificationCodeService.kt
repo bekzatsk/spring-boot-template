@@ -13,11 +13,9 @@ import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.web.context.request.RequestContextHolder
-import org.springframework.web.context.request.ServletRequestAttributes
+import kz.innlab.starter.shared.client.ClientAddressResolver
+import kz.innlab.starter.shared.client.ClientAddresses
 import java.time.Instant
-import java.net.Inet6Address
-import java.net.InetAddress
 import java.util.Locale
 import java.util.UUID
 
@@ -37,7 +35,8 @@ class VerificationCodeService(
     private val verificationProperties: VerificationProperties,
     private val rateLimiter: RateLimiter,
     private val rateLimitProperties: RateLimitProperties,
-    private val telegramProperties: TelegramAuthProperties
+    private val telegramProperties: TelegramAuthProperties,
+    private val clientAddressResolver: ClientAddressResolver
 ) {
 
     companion object {
@@ -61,8 +60,10 @@ class VerificationCodeService(
     }
 
     /**
-     * Issues a code for [rawIdentifier]. The send counts against the limit of the client of the
-     * current HTTP request (none outside a request) and against the per-purpose limit.
+     * Issues a code for [rawIdentifier]. The send counts against the limit of the current client, as
+     * [ClientAddressResolver] gives it, and against the per-purpose limit. With the starter's default
+     * resolver there is no client outside an HTTP request (a job, a direct call), and then only the
+     * per-purpose limit applies; a consumer's resolver may supply one there.
      *
      * Refusals — the once-a-minute cooldown (CodeCooldownException, an IllegalStateException) and a
      * spent send limit (RateLimitExceededException) — write nothing and leave the caller's
@@ -87,7 +88,7 @@ class VerificationCodeService(
         rawIdentifier: String,
         purpose: VerificationPurpose,
         clientAddress: String?
-    ): IssuedCode = issue(rawIdentifier, purpose, null, null, clientAddress?.let(::clientBucket))
+    ): IssuedCode = issue(rawIdentifier, purpose, null, null, clientAddress?.let(ClientAddresses::bucket))
 
     private fun issue(
         rawIdentifier: String,
@@ -291,21 +292,8 @@ class VerificationCodeService(
     /** The once-a-minute cooldown per identifier and purpose; still an IllegalStateException (409). */
     class CodeCooldownException(message: String) : IllegalStateException(message)
 
-    // Null outside an HTTP request (a scheduled job, a test calling the service directly).
-    private fun currentClientAddress(): String? =
-        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.remoteAddr
-            ?.let(::clientBucket)
-
-    /**
-     * IPv6 clients are bucketed by /64: one subscriber normally gets a whole /64, so keying on the
-     * full address let a client use a fresh address per request and never hit the limit.
-     * IPv4 addresses are used as they are.
-     */
-    internal fun clientBucket(address: String): String {
-        val parsed = runCatching { InetAddress.ofLiteral(address) }.getOrNull() ?: return address
-        if (parsed !is Inet6Address) return address
-        return parsed.address.copyOf(8).joinToString(":", postfix = "::/64") { "%02x".format(it) }
-    }
+    // Null when the resolver knows no client (the default one outside an HTTP request).
+    private fun currentClientAddress(): String? = clientAddressResolver.current()?.let(ClientAddresses::bucket)
 
     /**
      * Email identifiers are compared without case: the cooldown, the guessing budget and the code

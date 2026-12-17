@@ -136,7 +136,9 @@ Never set `dev-code` outside development — `ProductionSafetyConfig` refuses to
 profile with one.
 
 **Behind a reverse proxy**, set `server.forward-headers-strategy: framework` (or `native`) so the
-client address is the real one; the per-client code-send limit keys on it.
+client address is the real one; the per-client code-send limit keys on it. The address comes from the
+`ClientAddressResolver` bean (default: the current request's address, none outside a request);
+declare your own to take it from elsewhere.
 
 ### 3. Run
 

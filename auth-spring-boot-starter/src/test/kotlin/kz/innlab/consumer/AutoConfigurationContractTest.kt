@@ -48,6 +48,7 @@ import kz.innlab.starter.authentication.service.SmtpEmailService
 import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.JavaMailSenderImpl
+import kz.innlab.starter.shared.client.ClientAddressResolver
 import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.shared.event.DomainEventPublisher
@@ -117,6 +118,7 @@ class AutoConfigurationContractTest {
         UserController::class,
         // shared
         AfterCommitRunner::class,
+        ClientAddressResolver::class,
         RateLimiter::class,
         DomainEventPublisher::class,
         DomainEvents::class,
