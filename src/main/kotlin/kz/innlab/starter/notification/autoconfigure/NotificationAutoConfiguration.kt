@@ -1,10 +1,15 @@
-package kz.innlab.starter.autoconfigure
+package kz.innlab.starter.notification.autoconfigure
 
-import kz.innlab.starter.config.DeviceTokenProperties
+import kz.innlab.starter.AuthAutoConfiguration
+import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import kz.innlab.starter.config.MailProperties
 import kz.innlab.starter.notification.controller.MailController
 import kz.innlab.starter.notification.controller.NotificationController
 import kz.innlab.starter.notification.controller.TopicAdminController
+import kz.innlab.starter.notification.config.DeviceTokenProperties
+import kz.innlab.starter.notification.config.FirebaseConfig
+import kz.innlab.starter.notification.config.MailConfig
+import kz.innlab.starter.notification.config.NotificationConfig
 import kz.innlab.starter.notification.repository.DeviceTokenRepository
 import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.repository.MailHistoryRepository
@@ -23,21 +28,41 @@ import kz.innlab.starter.notification.service.NotificationService
 import kz.innlab.starter.notification.service.PushService
 import kz.innlab.starter.notification.service.TopicService
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
+import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Fallback
 import org.springframework.context.annotation.Import
 
 /**
- * Push notifications, topics, preferences and the mail-facing services, with the module's
- * admin-only URL rules and its production guard.
+ * The notification module: push notifications, topics, preferences and the mail-facing services,
+ * with the module's admin-only URL rules and its production guard.
+ *
+ * An auto-configuration of its own, registered in `AutoConfiguration.imports`; the core
+ * ([AuthAutoConfiguration]) knows nothing about it. Ordered after the core, whose beans it uses
+ * (`MailProperties`, `AfterCommitRunner`, `VerificationEmailMessages`), and before
+ * [CoreDefaultsAutoConfiguration]: `@ConditionalOnMissingBean` sees only the beans registered
+ * before it, so the module's implementations of the core's ports (`deviceTokenService`,
+ * `smtpMailService`, `externalMailService`) have to exist by the time the no-op and console
+ * defaults are considered, or both would be registered.
+ *
+ * The beans that implement a core port are `@Fallback` for that port, so a consumer's own
+ * `DeviceRegistrationRevoker` or `EmailService` wins over them as it wins over the core defaults.
  */
-@Configuration(proxyBeanMethods = false)
-@Import(NotificationProductionSafetyConfiguration::class)
+@AutoConfiguration(after = [AuthAutoConfiguration::class], before = [CoreDefaultsAutoConfiguration::class])
+@EnableConfigurationProperties(DeviceTokenProperties::class)
+@Import(
+    NotificationConfig::class,
+    MailConfig::class,
+    FirebaseConfig::class,
+    NotificationProductionSafetyConfiguration::class
+)
 class NotificationAutoConfiguration {
 
     @Bean
+    @Fallback
     @ConditionalOnMissingBean
     fun deviceTokenService(
         deviceTokenRepository: DeviceTokenRepository,

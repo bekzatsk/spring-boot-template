@@ -1,4 +1,4 @@
-package kz.innlab.starter.autoconfigure
+package kz.innlab.starter.notification.autoconfigure
 
 import kz.innlab.starter.config.ConsoleFallbackProperties
 import kz.innlab.starter.config.OnProductionProfileCondition

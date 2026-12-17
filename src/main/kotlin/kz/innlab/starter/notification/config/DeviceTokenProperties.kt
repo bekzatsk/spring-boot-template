@@ -1,4 +1,4 @@
-package kz.innlab.starter.config
+package kz.innlab.starter.notification.config
 
 import jakarta.validation.constraints.Positive
 import org.springframework.boot.context.properties.ConfigurationProperties

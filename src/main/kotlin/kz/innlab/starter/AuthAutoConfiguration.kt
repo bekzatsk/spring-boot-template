@@ -2,7 +2,6 @@ package kz.innlab.starter
 
 import kz.innlab.starter.autoconfigure.AuthCoreAutoConfiguration
 import kz.innlab.starter.autoconfigure.AuthProvidersAutoConfiguration
-import kz.innlab.starter.autoconfigure.NotificationAutoConfiguration
 import kz.innlab.starter.autoconfigure.UserAutoConfiguration
 import kz.innlab.starter.config.AppleAuthConfig
 import kz.innlab.starter.config.AsyncConfig
@@ -12,15 +11,11 @@ import kz.innlab.starter.config.AuthSecurityProperties
 import kz.innlab.starter.config.AuthTokenProperties
 import kz.innlab.starter.config.ConsoleFallbackProperties
 import kz.innlab.starter.config.CorsProperties
-import kz.innlab.starter.config.DeviceTokenProperties
-import kz.innlab.starter.config.FirebaseConfig
 import kz.innlab.starter.config.GoogleAuthConfig
 import kz.innlab.starter.config.LocalAuthConfig
 import kz.innlab.starter.config.JwtIdentityProperties
-import kz.innlab.starter.config.MailConfig
 import kz.innlab.starter.config.MailProperties
 import kz.innlab.starter.config.RateLimitProperties
-import kz.innlab.starter.config.NotificationConfig
 import kz.innlab.starter.config.OpenApiConfig
 import kz.innlab.starter.config.OtpDeliveryProperties
 import kz.innlab.starter.config.MethodSecurityConfig
@@ -49,8 +44,13 @@ import org.springframework.context.annotation.Import
  * bean now lives in one of the imported configurations and can be replaced by declaring one of
  * the same type.
  *
+ * The core only: authentication, user and the shared infrastructure. The notification module is
+ * a separate auto-configuration (`NotificationAutoConfiguration`) that builds on this one; the
+ * defaults of the core's ports come from `CoreDefaultsAutoConfiguration`, which runs after both.
+ *
  * @AutoConfigurationPackage still points at the starter package so Spring Data finds the
- * repositories and JPA finds the entities.
+ * repositories and JPA finds the entities — the notification module's included, since its
+ * package lies under it.
  */
 @AutoConfiguration(before = [ServletWebSecurityAutoConfiguration::class])
 @AutoConfigurationPackage(basePackages = ["kz.innlab.starter"])
@@ -59,7 +59,6 @@ import org.springframework.context.annotation.Import
     VerificationProperties::class,
     TelegramAuthProperties::class,
     GoogleAuthProperties::class,
-    DeviceTokenProperties::class,
     RateLimitProperties::class,
     MailProperties::class,
     CorsProperties::class,
@@ -75,7 +74,6 @@ import org.springframework.context.annotation.Import
     AuthCoreAutoConfiguration::class,
     AuthProvidersAutoConfiguration::class,
     UserAutoConfiguration::class,
-    NotificationAutoConfiguration::class,
     // infrastructure configurations
     RsaKeyConfig::class,
     SecurityConfig::class,
@@ -85,9 +83,6 @@ import org.springframework.context.annotation.Import
     ProductionSafetyConfig::class,
     MethodSecurityConfig::class,
     SmsSchedulerConfig::class,
-    NotificationConfig::class,
-    MailConfig::class,
-    FirebaseConfig::class,
     TwilioConfig::class,
     TelegramConfig::class,
     GoogleAuthConfig::class,

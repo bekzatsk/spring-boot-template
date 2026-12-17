@@ -1,4 +1,4 @@
-package kz.innlab.starter.config
+package kz.innlab.starter.notification.config
 
 import kz.innlab.starter.notification.service.ConsolePushService
 import kz.innlab.starter.notification.service.PushService

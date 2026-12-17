@@ -1,4 +1,4 @@
-package kz.innlab.starter.config
+package kz.innlab.starter.notification.config
 
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.firebase.FirebaseApp

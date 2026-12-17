@@ -68,7 +68,13 @@ import kz.innlab.starter.user.service.RoleService
 import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.controller.AdminRoleController
 import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.AuthAutoConfiguration
+import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import org.assertj.core.api.Assertions.assertThat
+import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.context.annotation.Import
+import java.nio.file.Files
+import java.nio.file.Paths
 import org.junit.jupiter.api.Test
 import java.beans.Introspector
 import kotlin.reflect.KClass
@@ -265,6 +271,52 @@ class AutoConfigurationContractTest {
             assertThat(context.getBeanNamesForType(NotificationProductionSafetyCheck::class.java)).hasSize(1)
             assertThat(context.containsBean("productionSafetyGuard")).isTrue()
         }
+    }
+
+    /**
+     * Notification is an auto-configuration of its own, listed in AutoConfiguration.imports and
+     * processed after the core's beans and before CoreDefaultsAutoConfiguration, so its
+     * implementations are registered before the core defaults check for them.
+     */
+    @Test
+    fun `notification is a separate auto-configuration ordered before the core defaults`() {
+        val name = "kz.innlab.starter.notification.autoconfigure.NotificationAutoConfiguration"
+        assertThat(starterAutoConfigurations().map { it.name })
+            .contains(AuthAutoConfiguration::class.java.name, CoreDefaultsAutoConfiguration::class.java.name, name)
+
+        val notification = Class.forName(name)
+        val annotation = notification.getAnnotation(AutoConfiguration::class.java)
+        assertThat(annotation).describedAs("@AutoConfiguration on $name").isNotNull
+        assertThat(annotation.after.map { it.java }).contains(AuthAutoConfiguration::class.java)
+        assertThat(annotation.before.map { it.java }).contains(CoreDefaultsAutoConfiguration::class.java)
+
+        assertThat(AuthAutoConfiguration::class.java.getAnnotation(Import::class.java).value.map { it.java })
+            .describedAs("core imports nothing from notification")
+            .noneMatch { it.packageName.startsWith("kz.innlab.starter.notification") }
+    }
+
+    /**
+     * Code outside `kz.innlab.starter.notification` does not depend on it, so the package can move
+     * into its own artifact. Comments (KDoc links) are allowed.
+     */
+    @Test
+    fun `no main class outside notification references the notification package`() {
+        val root = Paths.get("src/main/kotlin/kz/innlab/starter")
+        assertThat(root).isDirectory()
+        val offenders = Files.walk(root).use { paths ->
+            paths.filter { it.toString().endsWith(".kt") && !it.startsWith(root.resolve("notification")) }
+                .toList()
+                .flatMap { file ->
+                    Files.readAllLines(file)
+                        .filter { line ->
+                            val code = line.trim()
+                            !code.startsWith("*") && !code.startsWith("/*") && !code.startsWith("//") &&
+                                code.contains("kz.innlab.starter.notification")
+                        }
+                        .map { "${root.relativize(file)}: ${it.trim()}" }
+                }
+        }
+        assertThat(offenders).isEmpty()
     }
 
     @Test
