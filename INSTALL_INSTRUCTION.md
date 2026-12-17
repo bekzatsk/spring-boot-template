@@ -1308,7 +1308,7 @@ mailService.sendEmail(
 
 | `application.yml` downstream | Активный bean | Поведение |
 |---|---|---|
-| `app.mail.external.base-url: http://...` + `master-key` | `ExternalMailService` | HTTP POST на external сервис (см. `MAIL_API_README.md`) |
+| `app.mail.external.base-url: http://...` + `master-key` | `ExternalMailService` | HTTP POST на external сервис (см. `MAIL_API_README.md`); `sendEmail` — как у SMTP: история, после commit, `MailJobPublisher`, retry по `app.mail.retry.*`. Вложения не принимает — `UnsupportedOperationException` |
 | `app.mail.enabled: true` + `app.mail.smtp.*` | `SmtpMailService` | прямой SMTP через JavaMailSender, retry по `app.mail.retry.*` |
 | Без конфига | `ConsoleMailService` | логирует `[MAIL] Sending email to ...` в stdout, реально не шлёт |
 
@@ -1346,7 +1346,7 @@ app:
 
 - `MailService.sendEmail(userId, ...)` падает с FK violation если `userId` не существует в `auth.users`. Для писем не привязанных к auth user — используй `send()`
 - `ExternalMailService` использует один master key — все письма идут под одним client'ом во внешнем сервисе
-- При SMTP retry — exception пробрасывается **только после исчерпания** `max-attempts`
+- `sendEmail()` не бросает исключение при ошибке доставки: письмо уходит после commit через `MailJobPublisher`, повторы (`max-attempts`) — в `MailDispatcher`, итог — `status` в `mail_history` (SMTP и external одинаково). Если external сервис не ответил вовремя, повтора нет (письмо могло уйти), строка остаётся `PENDING`
 - HTML auto-detect: `MailService.send()` определяет HTML по наличию `<tags>` если `htmlBody` не задан явно
 
 ### Минимальный smoke-test (downstream)

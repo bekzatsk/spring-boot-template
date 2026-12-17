@@ -20,6 +20,11 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   to Kafka, RabbitMQ or Redis. The notification module adds `PushJobPublisher` and `MailJobPublisher`
   for push and tracked SMTP mail; a broker listener hands each job to `NotificationDispatcher.dispatch`
   or `MailDispatcher.dispatch`. See README, "Domain Events and Message Brokers".
+- `MailTransport`: one send attempt, with `SmtpMailTransport` and `ExternalMailTransport` (beans
+  `smtpMailTransport` / `externalMailTransport`). `SmtpMailService` and `ExternalMailService` are now
+  thin `TrackedMailService`s over them: history, deferral after commit, `MailJobPublisher`,
+  `MailDispatcher` retries and `sendCode` are the same for SMTP and the external HTTP service, and
+  `mailDispatcher` / `mailJobPublisher` exist with either.
 - `RegistrationPolicy`: one replaceable check behind every self sign-up path (default:
   `app.auth.registration.enabled`).
 - `IssuesAuthTokens`: cookie mode now sets cookies for any response body that implements it,
@@ -82,6 +87,13 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   (`app.auth.rate-limit.otp-verify`), the send limits per client and per purpose, and attempts
   recorded outside the caller's transaction. A code that passed while the sign-in then failed
   stayed usable.
+- `ExternalMailService.sendEmail` made the HTTP call on the caller's thread, inside its transaction
+  if there was one, while `/api/v1/mail/send` answered 202: it now sends after commit through
+  `MailJobPublisher`, with retries. A late answer (`MailOutcomeUnknownException`) is not retried, so
+  an email is not delivered twice; the row stays `PENDING`.
+- `ExternalMailService` dropped attachments silently: the external service's API takes none, so a
+  message with attachments is now refused with `UnsupportedOperationException` before anything is
+  saved or sent.
 
 ### Changed
 
@@ -101,7 +113,9 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   (`AuthTokenIssuer` instead of `TokenService`), `AccountManagementService` (`RefreshTokenRevoker`
   and `DomainEvents`), `UserService` (`RegistrationPolicy` and `DomainEvents`), `AdminUserService`
   (`DomainEvents`), `AdminUserController` (no `UserService`), `LocalAuthService` (`UserService`),
-  `NotificationService`, `TopicService`, `SmtpMailService`. Bean names are unchanged.
+  `NotificationService`, `TopicService`, `SmtpMailService` and `ExternalMailService` (a transport,
+  `MailJobPublisher`), `MailDispatcher` (a `MailTransport` instead of `JavaMailSender`; `sendDirect`
+  removed — `send` covers it). Bean names are unchanged.
 - Rules that were copied across services now live on `User`: `changePassword`, `markEmailVerified`,
   `replaceRoles`, `dropUnprovenCredentials`.
 - **Telegram login codes live in `VerificationCodeService`** (purpose `TELEGRAM_LOGIN`, identifier
