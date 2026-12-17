@@ -16,7 +16,8 @@ class SmtpMailService(
     private val mailHistoryRepository: MailHistoryRepository,
     private val mailDispatcher: MailDispatcher,
     private val afterCommitRunner: AfterCommitRunner,
-    private val verificationEmailMessages: VerificationEmailMessages = DefaultVerificationEmailMessages()
+    private val verificationEmailMessages: VerificationEmailMessages = DefaultVerificationEmailMessages(),
+    private val mailJobPublisher: MailJobPublisher = AsyncMailJobPublisher(mailDispatcher)
 ) : MailService, EmailService {
 
     companion object {
@@ -30,7 +31,9 @@ class SmtpMailService(
         htmlBody: String?,
         attachments: List<EmailAttachment>
     ) {
-        mailDispatcher.sendDirect(to, subject, textBody ?: "")
+        // The whole message: dropping htmlBody and attachments here made this implementation
+        // quietly send less than MailService promises.
+        mailDispatcher.send(to, subject, textBody, htmlBody, attachments)
     }
 
     override fun sendEmail(
@@ -47,9 +50,11 @@ class SmtpMailService(
         history.hasAttachments = attachments.isNotEmpty()
         mailHistoryRepository.save(history)
 
-        // After commit: dispatchEmail re-reads the history row asynchronously and must not race
-        // an uncommitted insert when a caller wraps sendEmail in a transaction.
-        afterCommitRunner.run { mailDispatcher.dispatchEmail(history.id, to, subject, textBody, htmlBody, attachments) }
+        // After commit: the job's worker re-reads the history row and must not race an
+        // uncommitted insert when a caller wraps sendEmail in a transaction.
+        afterCommitRunner.run {
+            mailJobPublisher.publish(MailJob(history.id, to, subject, textBody, htmlBody, attachments))
+        }
         return history.id
     }
 

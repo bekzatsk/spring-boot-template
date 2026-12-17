@@ -4,6 +4,7 @@ import kz.innlab.starter.config.AuthorizationRulesCustomizer
 import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.notification.service.FirebasePushService
+import kz.innlab.starter.notification.service.PushService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -21,6 +22,21 @@ class NotificationConditionalBeanContractTest {
 
         consumerContextRunner("app.firebase.enabled=false")
             .run { assertThat(it).doesNotHaveBean(FirebasePushService::class.java) }
+    }
+
+    /**
+     * With Firebase on, the console default must give way: two PushService beans let the
+     * dispatcher's `pushService` parameter resolve by name to the console one, and push never
+     * reached FCM.
+     */
+    @Test
+    fun `with firebase enabled the only push service is firebase`() {
+        consumerContextRunner("app.firebase.enabled=true")
+            .withStubFirebaseApp()
+            .run {
+                assertThat(it.getBeanNamesForType(PushService::class.java)).hasSize(1)
+                assertThat(it.getBean(PushService::class.java)).isInstanceOf(FirebasePushService::class.java)
+            }
     }
 
     /**
@@ -68,5 +84,36 @@ class NotificationConditionalBeanContractTest {
             assertThat(it).hasBean("productionSafetyGuard")
             assertThat(it).doesNotHaveBean(NotificationProductionSafetyCheck::class.java)
         }
+    }
+}
+
+/** The broker seams of the notification module: a consumer's publisher replaces the in-process one. */
+class NotificationJobPublisherOverrideTest {
+
+    @Test
+    fun `a consumer push job publisher replaces the async default`() {
+        val consumerPublisher = kz.innlab.starter.notification.service.PushJobPublisher { }
+        consumerContextRunner()
+            .withBean("brokerPushJobPublisher", kz.innlab.starter.notification.service.PushJobPublisher::class.java, { consumerPublisher })
+            .run {
+                assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.PushJobPublisher::class.java)
+                assertThat(it).doesNotHaveBean(kz.innlab.starter.notification.service.AsyncPushJobPublisher::class.java)
+            }
+    }
+
+    @Test
+    fun `mail job publisher exists only with SMTP mail and gives way to a consumer one`() {
+        consumerContextRunner("app.mail.enabled=true")
+            .run { assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.AsyncMailJobPublisher::class.java) }
+        consumerContextRunner("app.mail.enabled=false")
+            .run { assertThat(it).doesNotHaveBean(kz.innlab.starter.notification.service.MailJobPublisher::class.java) }
+
+        val consumerPublisher = kz.innlab.starter.notification.service.MailJobPublisher { }
+        consumerContextRunner("app.mail.enabled=true")
+            .withBean("brokerMailJobPublisher", kz.innlab.starter.notification.service.MailJobPublisher::class.java, { consumerPublisher })
+            .run {
+                assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.MailJobPublisher::class.java)
+                assertThat(it.getBean(kz.innlab.starter.notification.service.SmtpMailService::class.java)).isNotNull
+            }
     }
 }

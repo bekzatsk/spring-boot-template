@@ -114,7 +114,6 @@ class NotificationController(
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<NotificationSendResponse> {
         val userId = UUID.fromString(jwt.subject)
-        topicService.validateTopicExists(request.topic)
         val historyId = notificationService.sendToTopic(userId, request.topic, request.title, request.body, request.data)
             ?: return ResponseEntity.ok(NotificationSendResponse.skipped("PUSH notifications disabled"))
         return ResponseEntity.accepted().body(NotificationSendResponse.queued(historyId))

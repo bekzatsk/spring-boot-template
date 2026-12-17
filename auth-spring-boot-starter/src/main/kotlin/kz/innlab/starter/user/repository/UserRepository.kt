@@ -2,6 +2,7 @@ package kz.innlab.starter.user.repository
 
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.Lock
+import kz.innlab.starter.shared.error.ResourceNotFoundException
 import kz.innlab.starter.user.dto.UserSummaryResponse
 import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
@@ -72,3 +73,7 @@ interface UserRepository : JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u JOIN u.roles r WHERE r = :role")
     fun lockWithRole(@Param("role") role: Role): List<User>
 }
+
+/** Loads the user or answers 404: the lookup every service needs for an id from a token or a path. */
+fun UserRepository.requireById(id: UUID): User =
+    findById(id).orElseThrow { ResourceNotFoundException("User not found") }

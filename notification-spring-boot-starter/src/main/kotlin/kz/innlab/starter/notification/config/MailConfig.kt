@@ -6,6 +6,8 @@ import kz.innlab.starter.notification.repository.MailHistoryRepository
 import kz.innlab.starter.notification.service.ConsoleMailService
 import kz.innlab.starter.notification.service.ExternalMailService
 import kz.innlab.starter.notification.service.MailDispatcher
+import kz.innlab.starter.notification.service.AsyncMailJobPublisher
+import kz.innlab.starter.notification.service.MailJobPublisher
 import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.SmtpMailService
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
@@ -52,6 +54,16 @@ class MailConfig {
         mailProperties: MailProperties
     ): MailDispatcher = MailDispatcher(javaMailSender, mailHistoryRepository, mailProperties)
 
+    /**
+     * In-process tracked-mail delivery. Declare a [MailJobPublisher] bean to queue mail in a broker
+     * instead. Declared between mailDispatcher and smtpMailService on purpose: like mailDispatcher
+     * it exists only while no MailService does, and the next method registers one.
+     */
+    @Bean
+    @ConditionalOnMissingBean(MailJobPublisher::class, MailService::class)
+    @ConditionalOnProperty(name = ["app.mail.enabled"], havingValue = "true")
+    fun mailJobPublisher(mailDispatcher: MailDispatcher): MailJobPublisher = AsyncMailJobPublisher(mailDispatcher)
+
     @Bean
     @Fallback
     @ConditionalOnMissingBean(MailService::class)
@@ -61,9 +73,12 @@ class MailConfig {
         mailHistoryRepository: MailHistoryRepository,
         mailDispatcher: MailDispatcher,
         afterCommitRunner: AfterCommitRunner,
-        verificationEmailMessages: VerificationEmailMessages
-    ): SmtpMailService =
-        SmtpMailService(mailProperties, mailHistoryRepository, mailDispatcher, afterCommitRunner, verificationEmailMessages)
+        verificationEmailMessages: VerificationEmailMessages,
+        mailJobPublisher: MailJobPublisher
+    ): SmtpMailService = SmtpMailService(
+        mailProperties, mailHistoryRepository, mailDispatcher, afterCommitRunner, verificationEmailMessages,
+        mailJobPublisher
+    )
 
     // --- Fallback (console logging) ---
     // The EmailService defaults (smtpEmailService, consoleEmailService), VerificationEmailMessages

@@ -2,9 +2,7 @@ package kz.innlab.starter.notification.service
 
 import kz.innlab.starter.notification.model.NotificationTopic
 import kz.innlab.starter.notification.model.PushTargetType
-import kz.innlab.starter.notification.repository.DeviceTokenRepository
 import kz.innlab.starter.notification.repository.NotificationTopicRepository
-import kz.innlab.starter.shared.error.ForbiddenOperationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -13,7 +11,7 @@ import java.util.UUID
 class TopicService(
     private val notificationTopicRepository: NotificationTopicRepository,
     private val pushService: PushService,
-    private val deviceTokenRepository: DeviceTokenRepository
+    private val deviceTokenService: DeviceTokenService
 ) {
 
     @Transactional
@@ -51,10 +49,9 @@ class TopicService(
 
     // A caller may only manage topic subscriptions for their own registered devices.
     private fun assertTokenOwnedBy(userId: UUID, token: String) {
-        val registration = deviceTokenRepository.findByUserId(userId).firstOrNull { it.fcmToken == token }
-            ?: throw ForbiddenOperationException("Token is not registered to the current user")
+        val target = deviceTokenService.resolveOwnedTargets(userId, listOf(token)).single()
         // FCM topic management takes registration tokens only.
-        require(registration.targetType == PushTargetType.TOKEN) {
+        require(target.type == PushTargetType.TOKEN) {
             "Topic subscriptions need an FCM registration token; a Firebase Installation ID cannot subscribe"
         }
     }

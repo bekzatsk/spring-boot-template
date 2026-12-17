@@ -9,4 +9,9 @@ data class TelegramVerifyResponse(
     val error: String? = null,
     val attemptsLeft: Int? = null,
     val message: String? = null
-)
+) : IssuesAuthTokens {
+    // A failed verification issues nothing, whatever the token fields hold.
+    override fun accessTokenForCookie(): String? = accessToken.takeIf { verified }
+    override fun refreshTokenForCookie(): String? = refreshToken.takeIf { verified }
+    override fun withoutTokens(): Any = if (verified) copy(accessToken = null, refreshToken = null) else this
+}

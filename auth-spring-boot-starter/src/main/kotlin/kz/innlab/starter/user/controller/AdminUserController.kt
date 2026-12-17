@@ -15,7 +15,6 @@ import kz.innlab.starter.user.dto.PageResponse
 import kz.innlab.starter.user.dto.UserProfileResponse
 import kz.innlab.starter.user.dto.UserSummaryResponse
 import kz.innlab.starter.user.service.AdminUserService
-import kz.innlab.starter.user.service.UserService
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
 import org.springframework.http.HttpStatus
@@ -38,7 +37,6 @@ import java.util.UUID
 @Tag(name = "Admin Users", description = "Admin-only user management")
 @RequestMapping("/api/v1/admin/users")
 class AdminUserController(
-    private val userService: UserService,
     private val adminUserService: AdminUserService
 ) {
 

@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.2.2
+
+Message broker seams, SOLID fixes and bug fixes. Bean names and URLs are unchanged. Constructors
+of some starter classes changed (see **Changed**); this matters only to an application that builds
+those beans by hand. A patch release, not a minor one, by the owner's decision: no application uses
+0.2.x yet.
+
+### Added
+
+- **Message broker seams.** The core's `DomainEventPublisher` port carries `user.*` domain
+  events (`UserRegisteredEvent`, `UserDeletedEvent`, `UserPasswordChangedEvent`,
+  `UserContactChangedEvent`, `UserRolesChangedEvent`). They are published after commit through
+  `DomainEvents`. The default delivers them as Spring application events; declare a bean to send them
+  to Kafka, RabbitMQ or Redis. The notification module adds `PushJobPublisher` and `MailJobPublisher`
+  for push and tracked SMTP mail; a broker listener hands each job to `NotificationDispatcher.dispatch`
+  or `MailDispatcher.dispatch`. See README, "Domain Events and Message Brokers".
+- `RegistrationPolicy`: one replaceable check behind every self sign-up path (default:
+  `app.auth.registration.enabled`).
+- `IssuesAuthTokens`: cookie mode now sets cookies for any response body that implements it,
+  including a consumer's own DTOs.
+- `corsConfigurationSource` and `jwtAuthenticationConverter` are `@ConditionalOnMissingBean` and can
+  be replaced.
+
+### Fixed
+
+- With `app.firebase.enabled=true`, two `PushService` beans were registered and the console one was
+  injected: push notifications never reached FCM.
+- `SmtpMailService.send` dropped `htmlBody` and attachments and sent only the text.
+- `NotificationDispatcher` held a database transaction open across the FCM call.
+- Password reset, change-password and email/phone change revoked sessions through the repository,
+  bypassing a consumer's `RefreshTokenRevoker`.
+- `NotificationService.sendToTopic` accepted unknown topics when called directly (only the controller
+  checked).
+- The Telegram Bot API client had no timeouts.
+
+### Changed
+
+- `NotificationDispatcher.dispatch*` and `MailDispatcher.dispatchEmail` are synchronous; the
+  default publishers run them on `authStarterTaskExecutor` as before. Call `dispatch(job)` from a
+  broker listener.
+- Constructor changes for applications that build these beans by hand: `AuthController`
+  (`AuthTokenIssuer` instead of `TokenService`), `AccountManagementService` (`RefreshTokenRevoker`
+  and `DomainEvents`), `UserService` (`RegistrationPolicy` and `DomainEvents`), `AdminUserService`
+  (`DomainEvents`), `AdminUserController` (no `UserService`), `LocalAuthService` (`UserService`),
+  `NotificationService`, `TopicService`, `SmtpMailService`. Bean names are unchanged.
+- Rules that were copied across services now live on `User`: `changePassword`, `markEmailVerified`,
+  `replaceRoles`, `dropUnprovenCredentials`.
+
 ## 0.2.1
 
 Release-only changes: the code and the API of both starters are the same as in 0.2.0.

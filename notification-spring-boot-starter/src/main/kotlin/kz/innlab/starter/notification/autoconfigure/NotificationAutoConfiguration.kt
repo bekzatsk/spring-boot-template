@@ -17,7 +17,6 @@ import kz.innlab.starter.notification.repository.NotificationHistoryRepository
 import kz.innlab.starter.notification.repository.NotificationPreferenceRepository
 import kz.innlab.starter.notification.repository.NotificationTopicRepository
 import kz.innlab.starter.notification.service.DeviceTokenService
-import kz.innlab.starter.notification.service.FirebasePushService
 import kz.innlab.starter.notification.service.ImapService
 import kz.innlab.starter.notification.service.MailHistoryService
 import kz.innlab.starter.notification.service.MailSendPolicy
@@ -26,11 +25,12 @@ import kz.innlab.starter.notification.service.NotificationDispatcher
 import kz.innlab.starter.notification.service.NotificationPreferenceService
 import kz.innlab.starter.notification.service.NotificationService
 import kz.innlab.starter.notification.service.PushService
+import kz.innlab.starter.notification.service.AsyncPushJobPublisher
+import kz.innlab.starter.notification.service.PushJobPublisher
 import kz.innlab.starter.notification.service.TopicService
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Fallback
@@ -84,17 +84,28 @@ class NotificationAutoConfiguration {
     ): NotificationDispatcher =
         NotificationDispatcher(pushService, notificationHistoryRepository, deviceTokenService)
 
+    /**
+     * In-process push delivery on the starter's executor. Declare a [PushJobPublisher] bean to send
+     * push jobs through Kafka, RabbitMQ, Redis or another broker; its listener calls
+     * [NotificationDispatcher.dispatch].
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    fun pushJobPublisher(notificationDispatcher: NotificationDispatcher): PushJobPublisher =
+        AsyncPushJobPublisher(notificationDispatcher)
+
     @Bean
     @ConditionalOnMissingBean
     fun notificationService(
         notificationHistoryRepository: NotificationHistoryRepository,
-        notificationDispatcher: NotificationDispatcher,
+        pushJobPublisher: PushJobPublisher,
         notificationPreferenceService: NotificationPreferenceService,
-        deviceTokenRepository: DeviceTokenRepository,
+        deviceTokenService: DeviceTokenService,
+        topicService: TopicService,
         afterCommitRunner: AfterCommitRunner
     ): NotificationService = NotificationService(
-        notificationHistoryRepository, notificationDispatcher,
-        notificationPreferenceService, deviceTokenRepository, afterCommitRunner
+        notificationHistoryRepository, pushJobPublisher, notificationPreferenceService,
+        deviceTokenService, topicService, afterCommitRunner
     )
 
     @Bean
@@ -102,13 +113,8 @@ class NotificationAutoConfiguration {
     fun topicService(
         notificationTopicRepository: NotificationTopicRepository,
         pushService: PushService,
-        deviceTokenRepository: DeviceTokenRepository
-    ): TopicService = TopicService(notificationTopicRepository, pushService, deviceTokenRepository)
-
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(name = ["app.firebase.enabled"], havingValue = "true")
-    fun firebasePushService(): FirebasePushService = FirebasePushService()
+        deviceTokenService: DeviceTokenService
+    ): TopicService = TopicService(notificationTopicRepository, pushService, deviceTokenService)
 
     // --- mail-facing services ---
 

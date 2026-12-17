@@ -2,13 +2,13 @@ package kz.innlab.starter.user.service
 
 import kz.innlab.starter.shared.security.FreshLoginGuard
 import kz.innlab.starter.shared.error.ForbiddenOperationException
-import kz.innlab.starter.shared.error.ResourceNotFoundException
+import kz.innlab.starter.shared.event.DomainEvents
+import kz.innlab.starter.user.event.UserRegisteredEvent
 import kz.innlab.starter.user.model.AuthProvider
-import kz.innlab.starter.user.model.RequiredAction
 import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
-import kz.innlab.starter.config.AuthTokenProperties
+import kz.innlab.starter.user.repository.requireById
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -19,12 +19,27 @@ import java.util.UUID
 class UserService(
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,
-    private val authTokenProperties: AuthTokenProperties,
+    private val registrationPolicy: RegistrationPolicy,
     private val refreshTokenRevoker: RefreshTokenRevoker,
     private val deviceRegistrationRevoker: DeviceRegistrationRevoker,
     private val freshLoginGuard: FreshLoginGuard,
-    private val roleService: RoleService
+    private val roleService: RoleService,
+    private val domainEvents: DomainEvents
 ) {
+
+    /**
+     * The one way a new account comes into existence on self sign-up: asks [RegistrationPolicy],
+     * saves, and raises [UserRegisteredEvent] after commit. Every provider's find-or-create below
+     * ends here, and so does `LocalAuthService.register`, so the policy and the event cannot be
+     * forgotten on one path.
+     */
+    @Transactional
+    fun register(user: User, provider: AuthProvider): User {
+        registrationPolicy.requireOpen(provider, user.email.ifBlank { null })
+        val saved = userRepository.save(user)
+        domainEvents.raise(UserRegisteredEvent(saved.id, provider))
+        return saved
+    }
 
     /**
      * Admin-only user creation. Bypasses the registration.enabled gate.
@@ -46,18 +61,13 @@ class UserService(
         }
         val user = User(email = email).apply {
             this.name = name
-            this.passwordHash = passwordEncoder.encode(rawPassword)
-            this.passwordTemporary = temporary
+            changePassword(passwordEncoder.encode(rawPassword)!!, temporary)
             linkProvider(AuthProvider.LOCAL)
-            if (!roles.isNullOrEmpty()) {
-                this.roles.clear()
-                this.roles.addAll(roles)
-            }
-            if (temporary) {
-                this.requiredActions.add(RequiredAction.UPDATE_PASSWORD)
-            }
+            if (!roles.isNullOrEmpty()) replaceRoles(roles)
         }
-        return userRepository.save(user)
+        val saved = userRepository.save(user)
+        domainEvents.raise(UserRegisteredEvent(saved.id, AuthProvider.LOCAL, byAdmin = true))
+        return saved
     }
 
     @Transactional
@@ -88,15 +98,13 @@ class UserService(
             if (byEmail.picture == null) byEmail.picture = picture
             return userRepository.save(byEmail)
         }
-        if (!authTokenProperties.registration.enabled) {
-            throw IllegalStateException("Registration is currently disabled")
-        }
-        return userRepository.save(
+        return register(
             User(email = email).also {
                 it.linkProvider(AuthProvider.GOOGLE, providerId)
                 it.name = name
                 it.picture = picture
-            }
+            },
+            AuthProvider.GOOGLE
         )
     }
 
@@ -107,7 +115,7 @@ class UserService(
      */
     @Transactional
     fun linkGoogleAccount(userId: UUID, providerId: String, email: String): User {
-        val user = userRepository.findById(userId).orElseThrow { ResourceNotFoundException("User not found") }
+        val user = userRepository.requireById(userId)
         if (user.email.isBlank() || !user.email.equals(email, ignoreCase = true)) {
             throw ForbiddenOperationException("The Google account's email does not match this account")
         }
@@ -120,8 +128,7 @@ class UserService(
             throw IllegalStateException("Another Google account is already linked")
         }
         user.linkProvider(AuthProvider.GOOGLE, providerId)
-        user.emailVerified = true
-        user.requiredActions.remove(RequiredAction.VERIFY_EMAIL)
+        user.markEmailVerified()
         return userRepository.save(user)
     }
 
@@ -148,15 +155,12 @@ class UserService(
             throw IllegalStateException("Account already exists; sign in to link a provider")
         }
 
-        // Step 4: Create new user
-        if (!authTokenProperties.registration.enabled) {
-            throw IllegalStateException("Registration is currently disabled")
-        }
-        return userRepository.save(
+        return register(
             User(email = resolvedEmail).also {
                 it.linkProvider(AuthProvider.APPLE, providerId)
                 it.name = name
-            }
+            },
+            AuthProvider.APPLE
         )
     }
 
@@ -170,14 +174,12 @@ class UserService(
         val existing = userRepository.findByPhone(phoneE164)
         if (existing != null) return existing
 
-        if (!authTokenProperties.registration.enabled) {
-            throw IllegalStateException("Registration is currently disabled")
-        }
-        return userRepository.save(
+        return register(
             User(email = "").also {
                 it.linkProvider(AuthProvider.LOCAL)
                 it.phone = phoneE164
-            }
+            },
+            AuthProvider.LOCAL
         )
     }
 
@@ -191,25 +193,21 @@ class UserService(
                 // and the code just proved someone else does. Drop everything the registrant could
                 // have attached — password, sessions, phone, push devices — or they keep a way back
                 // into the account the real owner is now using.
-                existing.passwordHash = null
-                existing.phone = null
+                existing.dropUnprovenCredentials()
                 refreshTokenRevoker.revokeAllFor(existing)
                 deviceRegistrationRevoker.revokeAllFor(existing.id)
             }
             existing.linkProvider(AuthProvider.LOCAL)
-            existing.emailVerified = true
-            existing.requiredActions.remove(RequiredAction.VERIFY_EMAIL)
+            existing.markEmailVerified()
             return userRepository.save(existing)
         }
 
-        if (!authTokenProperties.registration.enabled) {
-            throw IllegalStateException("Registration is currently disabled")
-        }
-        return userRepository.save(
+        return register(
             User(email = email).also {
                 it.linkProvider(AuthProvider.LOCAL)
                 it.emailVerified = true
-            }
+            },
+            AuthProvider.LOCAL
         )
     }
 
@@ -254,16 +252,14 @@ class UserService(
             }
         }
 
-        if (!authTokenProperties.registration.enabled) {
-            throw IllegalStateException("Registration is currently disabled")
-        }
-        return userRepository.save(
+        return register(
             User(email = "").also {
                 it.linkProvider(AuthProvider.TELEGRAM, telegramUserId.toString())
                 it.telegramUserId = telegramUserId
                 it.telegramUsername = telegramUsername
                 it.phone = phoneE164
-            }
+            },
+            AuthProvider.TELEGRAM
         )
     }
 
@@ -272,6 +268,5 @@ class UserService(
         !userRepository.findByTelegramUserId(telegramUserId)?.phone.isNullOrBlank()
 
     @Transactional(readOnly = true)
-    fun findById(id: UUID): User =
-        userRepository.findById(id).orElseThrow { ResourceNotFoundException("User not found") }
+    fun findById(id: UUID): User = userRepository.requireById(id)
 }

@@ -1,7 +1,9 @@
 package kz.innlab.starter.authentication.service
 
 import org.slf4j.LoggerFactory
+import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.RestClient
+import java.time.Duration
 
 /**
  * Real Telegram Bot API client. Activated by TelegramConfig when
@@ -12,14 +14,25 @@ import org.springframework.web.client.RestClient
  * transient Telegram outages.
  */
 class RealTelegramBotService(
-    private val botToken: String
+    private val botToken: String,
+    private val client: RestClient = defaultRestClient()
 ) : TelegramBotService {
 
     companion object {
         private val logger = LoggerFactory.getLogger(RealTelegramBotService::class.java)
-    }
 
-    private val client: RestClient = RestClient.create("https://api.telegram.org")
+        /**
+         * Bounded like TelegramGatewayService's client. Messages go out after commit on the
+         * request thread, and RestClient.create had no timeouts: a hung Bot API held that thread.
+         */
+        fun defaultRestClient(): RestClient = RestClient.builder()
+            .baseUrl("https://api.telegram.org")
+            .requestFactory(SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofSeconds(5))
+                setReadTimeout(Duration.ofSeconds(10))
+            })
+            .build()
+    }
 
     override fun sendMessage(chatId: Long, text: String) =
         send(mapOf("chat_id" to chatId, "text" to text))

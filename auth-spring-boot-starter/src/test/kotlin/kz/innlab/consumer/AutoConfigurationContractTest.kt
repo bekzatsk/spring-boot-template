@@ -45,6 +45,9 @@ import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.JavaMailSenderImpl
 import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
+import kz.innlab.starter.shared.event.DomainEventPublisher
+import kz.innlab.starter.shared.event.DomainEvents
+import kz.innlab.starter.user.service.RegistrationPolicy
 import kz.innlab.starter.user.controller.AdminUserController
 import kz.innlab.starter.user.controller.UserController
 import kz.innlab.starter.user.repository.UserRepository
@@ -104,7 +107,10 @@ class AutoConfigurationContractTest {
         UserController::class,
         // shared
         AfterCommitRunner::class,
-        RateLimiter::class
+        RateLimiter::class,
+        DomainEventPublisher::class,
+        DomainEvents::class,
+        RegistrationPolicy::class
     )
 
     /** Registered because the shared test configuration enables these providers. */
@@ -173,6 +179,8 @@ class AutoConfigurationContractTest {
             EmailService::class,
             RateLimiter::class,
             DeviceRegistrationRevoker::class,
+            DomainEventPublisher::class,
+            RegistrationPolicy::class,
             // telegram is enabled by the shared test configuration
             TelegramBotService::class
         )

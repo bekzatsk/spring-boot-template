@@ -2,18 +2,20 @@ package kz.innlab.starter.authentication.service
 
 import kz.innlab.starter.authentication.dto.ReauthCodeResponse
 import kz.innlab.starter.authentication.model.VerificationPurpose
-import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.config.AsyncConfig
 import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.shared.error.ForbiddenOperationException
-import kz.innlab.starter.shared.error.ResourceNotFoundException
+import kz.innlab.starter.shared.event.DomainEvents
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.shared.util.normalizeToE164
 import kz.innlab.starter.user.model.AuthProvider
-import kz.innlab.starter.user.model.RequiredAction
 import kz.innlab.starter.user.model.User
+import kz.innlab.starter.user.event.UserContactChangedEvent
+import kz.innlab.starter.user.event.UserPasswordChangedEvent
 import kz.innlab.starter.user.repository.UserRepository
+import kz.innlab.starter.user.repository.requireById
+import kz.innlab.starter.user.service.RefreshTokenRevoker
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -30,9 +32,12 @@ class AccountManagementService(
     private val emailService: EmailService,
     private val otpDeliveryService: OtpDeliveryService,
     private val passwordEncoder: PasswordEncoder,
-    private val refreshTokenRepository: RefreshTokenRepository,
+    // The port, not the repository: a consumer's revoker (one that also blocks access tokens,
+    // say) must run on password and identity changes too, the most sensitive flows of all.
+    private val refreshTokenRevoker: RefreshTokenRevoker,
     private val rateLimiter: RateLimiter,
     private val rateLimitProperties: RateLimitProperties,
+    private val domainEvents: DomainEvents,
     // Qualified here as well as at the @Bean method: a scan-built instance would otherwise see
     // two Executor beans (this one and Spring's taskScheduler).
     @param:Qualifier(AsyncConfig.STARTER_EXECUTOR) private val codeSendExecutor: Executor
@@ -55,7 +60,7 @@ class AccountManagementService(
         }
 
         val (verificationId, code) = verificationCodeService.createCode(email, VerificationPurpose.FORGOT_PASSWORD)
-        codeSendExecutor.execute { emailService.sendCode(email, code, "FORGOT_PASSWORD") }
+        codeSendExecutor.execute { emailService.sendCode(email, code, VerificationPurpose.FORGOT_PASSWORD.name) }
         return verificationId
     }
 
@@ -70,11 +75,7 @@ class AccountManagementService(
         val user = userRepository.findByEmailIgnoreCase(email)
             ?: throw BadCredentialsException("Invalid verification code")
 
-        user.passwordHash = passwordEncoder.encode(newPassword)
-        user.passwordTemporary = false
-        user.requiredActions.remove(RequiredAction.UPDATE_PASSWORD)
-        userRepository.save(user)
-        refreshTokenRepository.deleteAllByUser(user)
+        applyNewPassword(user, newPassword)
     }
 
     /**
@@ -92,8 +93,7 @@ class AccountManagementService(
         val user = userRepository.findByEmailIgnoreCase(email)
             ?: throw BadCredentialsException("Invalid verification code")
 
-        user.emailVerified = true
-        user.requiredActions.remove(RequiredAction.VERIFY_EMAIL)
+        user.markEmailVerified()
         userRepository.save(user)
     }
 
@@ -107,7 +107,7 @@ class AccountManagementService(
         if (user == null || user.emailVerified) return decoyVerificationId(VerificationPurpose.VERIFY_EMAIL)
 
         val (verificationId, code) = verificationCodeService.createCode(email, VerificationPurpose.VERIFY_EMAIL)
-        codeSendExecutor.execute { emailService.sendCode(email, code, "VERIFY_EMAIL") }
+        codeSendExecutor.execute { emailService.sendCode(email, code, VerificationPurpose.VERIFY_EMAIL.name) }
         return verificationId
     }
 
@@ -139,9 +139,7 @@ class AccountManagementService(
      */
     @Transactional
     fun changePassword(userId: UUID, currentPassword: String, newPassword: String) {
-        val user = userRepository.findById(userId).orElseThrow {
-            ResourceNotFoundException("User not found")
-        }
+        val user = userRepository.requireById(userId)
 
         if (AuthProvider.LOCAL !in user.providers || user.passwordHash == null) {
             throw IllegalStateException("No password credentials to change")
@@ -149,11 +147,7 @@ class AccountManagementService(
 
         checkCurrentPassword(user, currentPassword)
 
-        user.passwordHash = passwordEncoder.encode(newPassword)
-        user.passwordTemporary = false
-        user.requiredActions.remove(RequiredAction.UPDATE_PASSWORD)
-        userRepository.save(user)
-        refreshTokenRepository.deleteAllByUser(user)
+        applyNewPassword(user, newPassword)
     }
 
     /**
@@ -162,9 +156,7 @@ class AccountManagementService(
      * Uses userId as identifier for rate limiting (email changes during flow).
      */
     fun requestEmailChange(userId: UUID, newEmail: String, proof: ReauthProof): UUID {
-        val user = userRepository.findById(userId).orElseThrow {
-            ResourceNotFoundException("User not found")
-        }
+        val user = userRepository.requireById(userId)
         requireReauthentication(user, proof)
 
         if (userRepository.findByEmailIgnoreCase(newEmail) != null) {
@@ -174,7 +166,7 @@ class AccountManagementService(
         val (verificationId, code) = verificationCodeService.createCode(
             userId.toString(), VerificationPurpose.CHANGE_EMAIL, newValue = newEmail, userId = userId
         )
-        emailService.sendCode(newEmail, code, "CHANGE_EMAIL")
+        emailService.sendCode(newEmail, code, VerificationPurpose.CHANGE_EMAIL.name)
         return verificationId
     }
 
@@ -196,16 +188,14 @@ class AccountManagementService(
             throw IllegalStateException("Email already in use")
         }
 
-        val user = userRepository.findById(userId).orElseThrow {
-            ResourceNotFoundException("User not found")
-        }
+        val user = userRepository.requireById(userId)
         user.email = newEmail
         // The code just went to the new address, so it is proven.
-        user.emailVerified = true
-        user.requiredActions.remove(RequiredAction.VERIFY_EMAIL)
+        user.markEmailVerified()
         userRepository.save(user)
         // Whoever else holds a session must log in again — with the new address now in charge.
-        refreshTokenRepository.deleteAllByUser(user)
+        refreshTokenRevoker.revokeAllFor(user)
+        domainEvents.raise(UserContactChangedEvent(user.id, UserContactChangedEvent.Channel.EMAIL))
     }
 
     /**
@@ -216,9 +206,7 @@ class AccountManagementService(
     fun requestPhoneChange(userId: UUID, phone: String, proof: ReauthProof): UUID {
         val phoneE164 = normalizeToE164(phone)
 
-        val user = userRepository.findById(userId).orElseThrow {
-            ResourceNotFoundException("User not found")
-        }
+        val user = userRepository.requireById(userId)
         requireReauthentication(user, proof)
 
         if (userRepository.findByPhone(phoneE164) != null) {
@@ -253,13 +241,12 @@ class AccountManagementService(
             throw IllegalStateException("Phone number already in use")
         }
 
-        val user = userRepository.findById(userId).orElseThrow {
-            ResourceNotFoundException("User not found")
-        }
+        val user = userRepository.requireById(userId)
         user.phone = requestedPhone
         user.linkProvider(AuthProvider.LOCAL) // Idempotent — ensures LOCAL provider is present
         userRepository.save(user)
-        refreshTokenRepository.deleteAllByUser(user)
+        refreshTokenRevoker.revokeAllFor(user)
+        domainEvents.raise(UserContactChangedEvent(user.id, UserContactChangedEvent.Channel.PHONE))
     }
 
     /**
@@ -267,9 +254,7 @@ class AccountManagementService(
      * Lets an account without a password prove ownership before changing its email or phone.
      */
     fun requestReauthCode(userId: UUID): ReauthCodeResponse {
-        val user = userRepository.findById(userId).orElseThrow {
-            ResourceNotFoundException("User not found")
-        }
+        val user = userRepository.requireById(userId)
         val phone = user.phone
         val channel = when {
             user.email.isNotBlank() -> "EMAIL"
@@ -279,7 +264,7 @@ class AccountManagementService(
         val (verificationId, code) = verificationCodeService.createCode(
             userId.toString(), VerificationPurpose.REAUTH, userId = userId
         )
-        if (channel == "EMAIL") emailService.sendCode(user.email, code, "REAUTH")
+        if (channel == "EMAIL") emailService.sendCode(user.email, code, VerificationPurpose.REAUTH.name)
         else otpDeliveryService.sendCode(phone!!, code, verificationId)
         return ReauthCodeResponse(verificationId, channel)
     }
@@ -332,6 +317,14 @@ class AccountManagementService(
             throw BadCredentialsException("Current password is incorrect")
         }
         rateLimiter.reset(key)
+    }
+
+    /** A new permanent password ends every session: the old one may have been compromised. */
+    private fun applyNewPassword(user: User, newPassword: String) {
+        user.changePassword(passwordEncoder.encode(newPassword)!!)
+        userRepository.save(user)
+        refreshTokenRevoker.revokeAllFor(user)
+        domainEvents.raise(UserPasswordChangedEvent(user.id))
     }
 
     companion object {

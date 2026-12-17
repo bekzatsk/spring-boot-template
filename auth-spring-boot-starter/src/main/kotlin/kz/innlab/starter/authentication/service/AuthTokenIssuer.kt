@@ -21,4 +21,19 @@ class AuthTokenIssuer(
         refreshToken = refreshTokenService.createToken(user),
         requiredActions = user.requiredActions.map { it.name }
     )
+
+    /**
+     * Rotates [rawRefreshToken] and issues a new access token for its owner. The access token
+     * keeps the original `auth_time`, so a refresh never counts as a fresh login.
+     */
+    fun refresh(rawRefreshToken: String): AuthResponse {
+        val (user, newRawToken, authenticatedAt) = refreshTokenService.rotate(rawRefreshToken)
+        return AuthResponse(
+            accessToken = tokenService.generateAccessToken(
+                user.id, user.roles, user.requiredActions, authTime = authenticatedAt
+            ),
+            refreshToken = newRawToken,
+            requiredActions = user.requiredActions.map { it.name }
+        )
+    }
 }

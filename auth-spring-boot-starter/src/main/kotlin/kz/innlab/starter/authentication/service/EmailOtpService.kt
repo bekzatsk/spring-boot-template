@@ -25,7 +25,7 @@ class EmailOtpService(
     fun sendOtp(rawEmail: String): OtpSendResult {
         val email = normalizeEmail(rawEmail)
         val issued = verificationCodeService.createCode(email, VerificationPurpose.EMAIL_LOGIN)
-        afterCommitRunner.run { emailService.sendCode(email, issued.code, "EMAIL_LOGIN") }
+        afterCommitRunner.run { emailService.sendCode(email, issued.code, VerificationPurpose.EMAIL_LOGIN.name) }
         return OtpSendResult(
             verificationId = issued.verificationId,
             resendAvailableAt = issued.resendAvailableAt,

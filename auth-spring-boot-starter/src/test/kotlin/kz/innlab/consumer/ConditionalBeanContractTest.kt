@@ -224,3 +224,46 @@ class ConditionalBeanContractTest {
         }
     }
 }
+
+/**
+ * The broker seam: a consumer's own DomainEventPublisher (Kafka, RabbitMQ, Redis…) replaces the
+ * in-process default and is the one DomainEvents publishes through.
+ */
+class DomainEventPublisherOverrideTest {
+
+    @Test
+    fun `a consumer publisher replaces the application event default`() {
+        val consumerPublisher = kz.innlab.starter.shared.event.DomainEventPublisher { }
+        consumerContextRunner()
+            .withBean("kafkaDomainEventPublisher", kz.innlab.starter.shared.event.DomainEventPublisher::class.java, { consumerPublisher })
+            .run {
+                assertThat(it).hasSingleBean(kz.innlab.starter.shared.event.DomainEventPublisher::class.java)
+                assertThat(it.getBean(kz.innlab.starter.shared.event.DomainEventPublisher::class.java)).isSameAs(consumerPublisher)
+                assertThat(it).doesNotHaveBean(kz.innlab.starter.shared.event.ApplicationEventDomainEventPublisher::class.java)
+            }
+    }
+}
+
+/** SecurityConfig's helpers are replaceable; the chain uses the consumer's bean, not its own. */
+class SecurityHelperOverrideTest {
+
+    @Test
+    fun `a consumer CORS source and JWT converter replace the starter's`() {
+        val cors = org.springframework.web.cors.UrlBasedCorsConfigurationSource()
+        val converter = org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter()
+        consumerContextRunner()
+            .withBean("corsConfigurationSource", org.springframework.web.cors.CorsConfigurationSource::class.java, { cors })
+            .withBean(
+                "consumerJwtConverter",
+                org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter::class.java,
+                { converter }
+            )
+            .run {
+                assertThat(it).hasNotFailed()
+                assertThat(it.getBean("corsConfigurationSource")).isSameAs(cors)
+                assertThat(it).hasSingleBean(
+                    org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter::class.java
+                )
+            }
+    }
+}

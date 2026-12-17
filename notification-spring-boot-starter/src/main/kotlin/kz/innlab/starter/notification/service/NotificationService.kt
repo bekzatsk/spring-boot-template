@@ -3,9 +3,7 @@ package kz.innlab.starter.notification.service
 import kz.innlab.starter.notification.model.NotificationChannel
 import kz.innlab.starter.notification.model.NotificationHistory
 import kz.innlab.starter.notification.model.NotificationType
-import kz.innlab.starter.notification.repository.DeviceTokenRepository
 import kz.innlab.starter.notification.repository.NotificationHistoryRepository
-import kz.innlab.starter.shared.error.ForbiddenOperationException
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -15,72 +13,72 @@ import java.util.UUID
 @Service
 class NotificationService(
     private val notificationHistoryRepository: NotificationHistoryRepository,
-    private val notificationDispatcher: NotificationDispatcher,
+    private val pushJobPublisher: PushJobPublisher,
     private val notificationPreferenceService: NotificationPreferenceService,
-    private val deviceTokenRepository: DeviceTokenRepository,
+    private val deviceTokenService: DeviceTokenService,
+    private val topicService: TopicService,
     private val afterCommitRunner: AfterCommitRunner
 ) {
 
     @Transactional
     fun sendToToken(userId: UUID, token: String, title: String, body: String, data: Map<String, String>): UUID? {
-        val target = ownedTargets(userId, listOf(token)).single()
+        val target = deviceTokenService.resolveOwnedTargets(userId, listOf(token)).single()
         if (!notificationPreferenceService.isChannelEnabled(userId, NotificationChannel.PUSH)) {
             return null
         }
 
-        val history = NotificationHistory(userId, NotificationType.SINGLE, token, title, body)
-        history.data = data.toString()
-        notificationHistoryRepository.save(history)
-
-        // After commit: the @Async dispatcher re-reads the history row by id and must not race
-        // an uncommitted insert.
-        afterCommitRunner.run { notificationDispatcher.dispatchToToken(history.id, target, title, body, data) }
+        val history = saveHistory(userId, NotificationType.SINGLE, token, title, body, data)
+        publishAfterCommit(PushJob.ToTarget(history.id, target, title, body, data))
         return history.id
     }
 
     @Transactional
     fun sendMulticast(userId: UUID, tokens: List<String>, title: String, body: String, data: Map<String, String>): UUID? {
-        val targets = ownedTargets(userId, tokens)
+        // Before the ownership query: an oversized list must not cost a database round-trip.
+        require(tokens.size <= MAX_MULTICAST_TOKENS) { "Maximum $MAX_MULTICAST_TOKENS tokens per multicast" }
+        val targets = deviceTokenService.resolveOwnedTargets(userId, tokens)
         if (!notificationPreferenceService.isChannelEnabled(userId, NotificationChannel.PUSH)) {
             return null
         }
 
-        require(tokens.size <= 500) { "Maximum 500 tokens per multicast" }
-
-        val history = NotificationHistory(userId, NotificationType.MULTICAST, tokens.joinToString(","), title, body)
-        history.data = data.toString()
-        notificationHistoryRepository.save(history)
-
-        afterCommitRunner.run { notificationDispatcher.dispatchMulticast(history.id, targets, title, body, data) }
+        val history = saveHistory(userId, NotificationType.MULTICAST, tokens.joinToString(","), title, body, data)
+        publishAfterCommit(PushJob.Multicast(history.id, targets, title, body, data))
         return history.id
     }
 
     @Transactional
     fun sendToTopic(userId: UUID, topic: String, title: String, body: String, data: Map<String, String>): UUID? {
+        // Here, not only in the controller: a consumer calling the service must not broadcast to
+        // a topic that does not exist.
+        topicService.validateTopicExists(topic)
         if (!notificationPreferenceService.isChannelEnabled(userId, NotificationChannel.PUSH)) {
             return null
         }
 
-        val history = NotificationHistory(userId, NotificationType.TOPIC, topic, title, body)
-        history.data = data.toString()
-        notificationHistoryRepository.save(history)
-
-        afterCommitRunner.run { notificationDispatcher.dispatchToTopic(history.id, topic, title, body, data) }
+        val history = saveHistory(userId, NotificationType.TOPIC, topic, title, body, data)
+        publishAfterCommit(PushJob.ToTopic(history.id, topic, title, body, data))
         return history.id
     }
 
+    private fun saveHistory(
+        userId: UUID,
+        type: NotificationType,
+        target: String,
+        title: String,
+        body: String,
+        data: Map<String, String>
+    ): NotificationHistory {
+        val history = NotificationHistory(userId, type, target, title, body)
+        history.data = data.toString()
+        return notificationHistoryRepository.save(history)
+    }
+
     /**
-     * A caller may only push to FCM tokens registered as their own devices; otherwise any
-     * authenticated user could send app-branded notifications to arbitrary victims. The
-     * registration also says whether each identifier is a registration token or an FID.
+     * After commit: the job's worker re-reads the history row by id and must not race an
+     * uncommitted insert, and a broker must never carry a job for a rolled-back request.
      */
-    private fun ownedTargets(userId: UUID, tokens: List<String>): List<PushTarget> {
-        val owned = deviceTokenRepository.findByUserId(userId).associate { it.fcmToken to it.targetType }
-        return tokens.map { token ->
-            val type = owned[token]
-                ?: throw ForbiddenOperationException("One or more tokens are not registered to the current user")
-            PushTarget(token, type)
-        }
+    private fun publishAfterCommit(job: PushJob) {
+        afterCommitRunner.run { pushJobPublisher.publish(job) }
     }
 
     fun getHistory(userId: UUID, cursor: UUID?, size: Int): List<NotificationHistory> {
@@ -90,5 +88,10 @@ class NotificationService(
         } else {
             notificationHistoryRepository.findByUserIdBeforeCursor(userId, cursor, pageable)
         }
+    }
+
+    private companion object {
+        /** FCM's limit for one multicast. */
+        const val MAX_MULTICAST_TOKENS = 500
     }
 }

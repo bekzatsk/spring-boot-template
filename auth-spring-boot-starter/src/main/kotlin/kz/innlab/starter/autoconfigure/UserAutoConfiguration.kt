@@ -14,6 +14,9 @@ import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.service.RefreshTokenRevoker
 import kz.innlab.starter.user.service.RoleService
 import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.PropertyRegistrationPolicy
+import kz.innlab.starter.user.service.RegistrationPolicy
+import kz.innlab.starter.shared.event.DomainEvents
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -28,15 +31,22 @@ class UserAutoConfiguration {
     fun userService(
         userRepository: UserRepository,
         passwordEncoder: PasswordEncoder,
-        authTokenProperties: AuthTokenProperties,
+        registrationPolicy: RegistrationPolicy,
         refreshTokenRevoker: RefreshTokenRevoker,
         deviceRegistrationRevoker: DeviceRegistrationRevoker,
         freshLoginGuard: FreshLoginGuard,
-        roleService: RoleService
+        roleService: RoleService,
+        domainEvents: DomainEvents
     ): UserService = UserService(
-        userRepository, passwordEncoder, authTokenProperties, refreshTokenRevoker, deviceRegistrationRevoker,
-        freshLoginGuard, roleService
+        userRepository, passwordEncoder, registrationPolicy, refreshTokenRevoker, deviceRegistrationRevoker,
+        freshLoginGuard, roleService, domainEvents
     )
+
+    /** `app.auth.registration.enabled`; declare a [RegistrationPolicy] for invite-only or allow-list sign-up. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun registrationPolicy(authTokenProperties: AuthTokenProperties): RegistrationPolicy =
+        PropertyRegistrationPolicy(authTokenProperties)
 
     @Bean
     @ConditionalOnMissingBean
@@ -47,10 +57,11 @@ class UserAutoConfiguration {
         auditLogRepository: AdminAuditLogRepository,
         userService: UserService,
         freshLoginGuard: FreshLoginGuard,
-        roleService: RoleService
+        roleService: RoleService,
+        domainEvents: DomainEvents
     ): AdminUserService = AdminUserService(
         userRepository, passwordEncoder, refreshTokenRevoker, auditLogRepository, userService, freshLoginGuard,
-        roleService
+        roleService, domainEvents
     )
 
     @Bean
@@ -76,8 +87,6 @@ class UserAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun adminUserController(
-        userService: UserService,
-        adminUserService: AdminUserService
-    ): AdminUserController = AdminUserController(userService, adminUserService)
+    fun adminUserController(adminUserService: AdminUserService): AdminUserController =
+        AdminUserController(adminUserService)
 }

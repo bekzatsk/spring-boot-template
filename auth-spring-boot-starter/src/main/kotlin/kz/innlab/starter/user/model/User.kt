@@ -117,6 +117,41 @@ class User(
         }
     }
 
+    /**
+     * Sets the password hash. A [temporary] password (admin-issued) forces a change on next login,
+     * a permanent one clears that requirement: the flag and the required action move together.
+     */
+    fun changePassword(newPasswordHash: String, temporary: Boolean = false) {
+        passwordHash = newPasswordHash
+        passwordTemporary = temporary
+        if (temporary) {
+            requiredActions.add(RequiredAction.UPDATE_PASSWORD)
+        } else {
+            requiredActions.remove(RequiredAction.UPDATE_PASSWORD)
+        }
+    }
+
+    /** Ownership of [email] is proven: it counts as verified and stops gating the APIs. */
+    fun markEmailVerified() {
+        emailVerified = true
+        requiredActions.remove(RequiredAction.VERIFY_EMAIL)
+    }
+
+    fun replaceRoles(newRoles: Set<Role>) {
+        roles.clear()
+        roles.addAll(newRoles)
+    }
+
+    /**
+     * Someone else just proved they own this account's email. Whatever the unverified registrant
+     * attached and could use to get back in (password, phone) is dropped; sessions and devices are
+     * revoked by the caller through their ports.
+     */
+    fun dropUnprovenCredentials() {
+        passwordHash = null
+        phone = null
+    }
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: Instant? = null

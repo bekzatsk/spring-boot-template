@@ -10,6 +10,7 @@ import kz.innlab.starter.notification.config.DeviceTokenProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import kz.innlab.starter.shared.error.ForbiddenOperationException
 import java.util.UUID
 
 @Service
@@ -86,6 +87,21 @@ class DeviceTokenService(
         if (staleTokens.isNotEmpty()) {
             deviceTokenRepository.deleteAllByFcmTokenIn(staleTokens)
             logger.info("Cleaned up {} stale FCM tokens", staleTokens.size)
+        }
+    }
+
+    /**
+     * Resolves [tokens] to push targets, refusing any that is not registered to [userId]: a caller
+     * may only push to their own devices, or any signed-in user could send app-branded
+     * notifications to arbitrary victims. The registration also says whether each identifier is a
+     * registration token or an FID. The one ownership check for sending and for topic subscriptions.
+     */
+    fun resolveOwnedTargets(userId: UUID, tokens: List<String>): List<PushTarget> {
+        val owned = deviceTokenRepository.findByUserId(userId).associate { it.fcmToken to it.targetType }
+        return tokens.map { token ->
+            val type = owned[token]
+                ?: throw ForbiddenOperationException("One or more tokens are not registered to the current user")
+            PushTarget(token, type)
         }
     }
 }

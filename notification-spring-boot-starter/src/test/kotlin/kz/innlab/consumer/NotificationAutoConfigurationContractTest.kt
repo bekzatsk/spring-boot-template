@@ -21,6 +21,7 @@ import kz.innlab.starter.notification.service.MailHistoryService
 import kz.innlab.starter.notification.service.MailSendPolicy
 import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.NotificationDispatcher
+import kz.innlab.starter.notification.service.PushJobPublisher
 import kz.innlab.starter.notification.service.NotificationPreferenceService
 import kz.innlab.starter.notification.service.NotificationService
 import kz.innlab.starter.notification.service.PushService
@@ -47,6 +48,7 @@ class NotificationAutoConfigurationContractTest {
         MailHistoryService::class,
         MailSendPolicy::class,
         NotificationDispatcher::class,
+        PushJobPublisher::class,
         NotificationPreferenceService::class,
         NotificationService::class,
         TopicService::class,

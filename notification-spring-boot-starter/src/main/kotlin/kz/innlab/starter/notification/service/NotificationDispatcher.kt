@@ -2,14 +2,12 @@ package kz.innlab.starter.notification.service
 
 import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.MessagingErrorCode
-import kz.innlab.starter.config.AsyncConfig
+import kz.innlab.starter.notification.model.NotificationHistory
 import kz.innlab.starter.notification.model.NotificationStatus
 import kz.innlab.starter.notification.model.PushTargetType
 import kz.innlab.starter.notification.repository.NotificationHistoryRepository
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 @Service
@@ -23,10 +21,22 @@ class NotificationDispatcher(
         private val logger = LoggerFactory.getLogger(NotificationDispatcher::class.java)
     }
 
-    @Async(AsyncConfig.STARTER_EXECUTOR)
-    @Transactional
+    /**
+     * Delivers [job] and records the outcome. Synchronous: call it from a [PushJobPublisher]'s
+     * worker, such as a broker listener; the default publisher already runs it off the request
+     * thread.
+     */
+    fun dispatch(job: PushJob) = when (job) {
+        is PushJob.ToTarget -> dispatchToToken(job.historyId, job.target, job.title, job.body, job.data)
+        is PushJob.Multicast -> dispatchMulticast(job.historyId, job.targets, job.title, job.body, job.data)
+        is PushJob.ToTopic -> dispatchToTopic(job.historyId, job.topic, job.title, job.body, job.data)
+    }
+
+    // Not @Transactional: the FCM round-trip must not pin a pooled connection to an open
+    // transaction. The history row is read and saved in short transactions of their own.
     fun dispatchToToken(historyId: UUID, target: PushTarget, title: String, body: String, data: Map<String, String>) {
-        val history = notificationHistoryRepository.findById(historyId).orElseThrow()
+        val history = notificationHistoryRepository.findById(historyId).orElse(null)
+            ?: return logger.warn("Notification history {} disappeared before dispatch; skipping", historyId)
         try {
             when (target.type) {
                 PushTargetType.TOKEN -> pushService.sendToToken(target.value, title, body, data)
@@ -43,14 +53,13 @@ class NotificationDispatcher(
             }
             history.status = NotificationStatus.FAILED
         } finally {
-            notificationHistoryRepository.save(history)
+            saveQuietly(history)
         }
     }
 
-    @Async(AsyncConfig.STARTER_EXECUTOR)
-    @Transactional
     fun dispatchMulticast(historyId: UUID, targets: List<PushTarget>, title: String, body: String, data: Map<String, String>) {
-        val history = notificationHistoryRepository.findById(historyId).orElseThrow()
+        val history = notificationHistoryRepository.findById(historyId).orElse(null)
+            ?: return logger.warn("Notification history {} disappeared before dispatch; skipping", historyId)
         try {
             // Token-only sends keep going through sendMulticast, so a PushService written before
             // FIDs existed handles them as it always did.
@@ -65,14 +74,13 @@ class NotificationDispatcher(
             logger.error("Failed to dispatch multicast notification {}: {}", historyId, e.message)
             history.status = NotificationStatus.FAILED
         } finally {
-            notificationHistoryRepository.save(history)
+            saveQuietly(history)
         }
     }
 
-    @Async(AsyncConfig.STARTER_EXECUTOR)
-    @Transactional
     fun dispatchToTopic(historyId: UUID, topic: String, title: String, body: String, data: Map<String, String>) {
-        val history = notificationHistoryRepository.findById(historyId).orElseThrow()
+        val history = notificationHistoryRepository.findById(historyId).orElse(null)
+            ?: return logger.warn("Notification history {} disappeared before dispatch; skipping", historyId)
         try {
             pushService.sendToTopic(topic, title, body, data)
             history.status = NotificationStatus.SENT
@@ -80,7 +88,15 @@ class NotificationDispatcher(
             logger.error("Failed to dispatch topic notification {}: {}", historyId, e.message)
             history.status = NotificationStatus.FAILED
         } finally {
+            saveQuietly(history)
+        }
+    }
+
+    private fun saveQuietly(history: NotificationHistory) {
+        try {
             notificationHistoryRepository.save(history)
+        } catch (e: Exception) {
+            logger.warn("Could not record notification status for {}: {}", history.id, e.message)
         }
     }
 }
