@@ -87,12 +87,16 @@ class MyService(
 | **RefreshTokenService** | `createToken(user)` | `String` (raw refresh token; hash persisted). |
 | | `rotate(rawToken)` | `Pair<User, String>`. Reuse-detection + 10s grace (409). |
 | | `revoke(rawToken)` | `Unit`. Idempotent. |
-| **AccountManagementService** | `requestPasswordReset(email)` | `UUID?` (anti-enumeration). |
+| **PasswordRecoveryService** | `requestPasswordReset(email)` | `UUID` (anti-enumeration: a decoy id for unknown addresses). |
 | | `resetPassword(verificationId, email, code, newPassword)` | Revokes all refresh tokens. |
-| | `changePassword(userId, currentPassword, newPassword)` | Authenticated. |
 | | `verifyEmail(email, verificationId, code)` | Clears `VERIFY_EMAIL` action. |
-| | `resendEmailVerification(email)` | `UUID?`. Rate-limited 1/60s. |
-| | `requestEmailChange(userId, newEmail)` / `verifyEmailChange(userId, verificationId, code)` | OTP email change. |
+| | `resendEmailVerification(email)` | `UUID`. Rate-limited 1/60s. |
+| **AccountManagementService** | `changePassword(userId, currentPassword, newPassword)` | Authenticated. The recovery methods above remain here as `@Deprecated` delegates until the next minor release. |
+| | `requestEmailChange(userId, newEmail, proof)` / `verifyEmailChange(userId, verificationId, code)` | OTP email change. |
+| | `requestPhoneChange(userId, phone, proof)` / `verifyPhoneChange(userId, verificationId, phone, code)` | OTP phone change. |
+| **ReauthenticationService** | `requestReauthCode(userId)` | `ReauthCodeResponse`: a REAUTH code to the email, or the phone. |
+| | `requireReauthentication(user, proof)` / `checkCurrentPassword(user, password)` | The policy behind email/phone change and change-password. |
+| **CodeDispatcher** | `sendEmail(to, code, purpose, mode)` / `sendPhone(phoneE164, code, verificationId, mode)` | Every code send: after commit, `BACKGROUND` on `authStarterTaskExecutor`, failures logged. |
 | | `requestPhoneChange(userId, phone)` / `verifyPhoneChange(userId, verificationId, phone, code)` | OTP phone change. |
 | **AdminUserService** | `list(query?, pageable)` → `Page<User>`; `findById(id)`; `updatePassword/​updateEmail/​updatePhone/​updateProfile/​updateRoles(adminId, targetId, …)`; `deleteUser(adminId, targetId)` | Writes `admin_audit_log`. Last-admin guardrails. |
 
@@ -189,7 +193,7 @@ Declare your own `@Bean` — starter's default backs off automatically.
 |-----------|--------|--------------|
 | **SmsService** | `sendCode(phone, code)` | `ConsoleSmsService` (logs). `TwilioSmsService` via config. |
 | **WhatsAppService** | `sendCode(phone, code)` | **none** (optional; OtpDeliveryService injects `Optional`). Must throw on failure for SMS fallback. |
-| **EmailService** | `sendCode(to, code, purpose)` | With notification and mail enabled: `smtpMailService` / `externalMailService` (`@Fallback`, your bean wins). Core only: `SmtpEmailService` (`app.mail.enabled=true` + `spring-boot-starter-mail`), else `ConsoleEmailService` (logs). |
+| **EmailService** | `sendCode(to, code, purpose)` — called after commit, may block and throw (see KDoc) | With notification and mail enabled: `smtpMailService` / `externalMailService` (`@Fallback`, your bean wins). Core only: `SmtpEmailService` (`app.mail.enabled=true` + `spring-boot-starter-mail`), else `ConsoleEmailService` (logs). |
 | **DeviceRegistrationRevoker** | `revokeAllFor(userId)` | `deviceTokenService` with notification (`@Fallback`), else `NoOpDeviceRegistrationRevoker`. |
 | **AuthorizationRulesCustomizer** | `customize(rules: AuthorizeHttpRequestsDsl)` — URL rules after the admin rules, before every `permitAll` | none in the core; notification registers `notificationAuthorizationRules`. |
 | **MailService** ⁿ | `send(...)`, `sendEmail(...)` | `ConsoleMailService` / `SmtpMailService` / `ExternalMailService` by config. |

@@ -38,8 +38,22 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 - `toE164OrNull` in `kz.innlab.starter.shared.util`: E.164 from a number with or without the '+',
   null if invalid (Telegram writes it without).
 
+- `PasswordRecoveryService` (password reset, email verification and its resend, with their decoy
+  answers and cooldown) and `ReauthenticationService` (`requestReauthCode`, `requireReauthentication`,
+  `checkCurrentPassword`), split out of `AccountManagementService`, which keeps password, email and
+  phone changes. Its `requestPasswordReset`, `resetPassword`, `verifyEmail`,
+  `resendEmailVerification` and `requestReauthCode` stay as `@Deprecated` delegates until the next
+  minor release. New beans `passwordRecoveryService`, `reauthenticationService`, `codeDispatcher`.
+- `CodeDispatcher`: the one way a code reaches `EmailService` or `OtpDeliveryService` — after
+  commit, on `authStarterTaskExecutor` for the anti-enumeration flows, failures logged. The
+  contract of `EmailService` (called outside a transaction, may block and throw) is in its KDoc.
+
 ### Fixed
 
+- An `EmailService` that throws no longer answers 500 to registration, email-code login, email
+  change or a re-authentication code request, and every SMS channel failing no longer answers 500
+  to phone login or phone change: the code is stored, the failure is logged, the user can request
+  another one.
 - Cookie mode with `app.auth.cookie.suppress-body-tokens=true` dropped `verificationId` from the
   registration response, so with email verification enabled a browser client could not call
   `POST /verify-email`.
@@ -104,6 +118,13 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 - `TelegramVerifyResponse.error` is the enum `TelegramVerifyError` (with the `HttpStatus` it answers)
   instead of a `String`. The JSON is unchanged — the enum is written by name. Kotlin/Java code that
   compares `error` with a string compares with the constant instead.
+- Code sends go through `CodeDispatcher`. `SmtpEmailService` sends at once instead of deferring to
+  after commit itself; a consumer that calls an `EmailService` directly inside a transaction should
+  call `CodeDispatcher` instead. Constructor changes: `AccountManagementService`, `LocalAuthService`,
+  `EmailOtpService`, `PhoneOtpService` (`CodeDispatcher` instead of `EmailService` /
+  `OtpDeliveryService` and `AfterCommitRunner`), `SmtpEmailService` (no `AfterCommitRunner`),
+  `LocalAuthController` (`PasswordRecoveryService`), `AccountManagementController`
+  (`ReauthenticationService`). `ReauthProof` moved to `ReauthenticationService.kt`, same package.
 
 ### Deprecated
 
