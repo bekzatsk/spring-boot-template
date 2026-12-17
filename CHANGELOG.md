@@ -94,6 +94,9 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 - `ExternalMailService` dropped attachments silently: the external service's API takes none, so a
   message with attachments is now refused with `UnsupportedOperationException` before anything is
   saved or sent.
+- `MailDispatcher` saved the same detached `mail_history` row after every attempt; the row is
+  versioned, so after one failed attempt every later save failed the version check, and an email
+  that succeeded on retry, or failed for good, stayed `PENDING` with the first attempt count.
 
 ### Changed
 
