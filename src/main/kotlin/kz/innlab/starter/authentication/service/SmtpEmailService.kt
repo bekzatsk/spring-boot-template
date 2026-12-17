@@ -36,7 +36,10 @@ class SmtpEmailService(
                 send(to, email)
                 logger.info("{} code email sent over SMTP to {}", purpose, maskEmail(to))
             } catch (e: Exception) {
-                logger.error("Failed to send {} code email to {}: {}", purpose, maskEmail(to), e.message, e)
+                // Only the exception type: SMTP servers echo the recipient in their replies
+                // ("550 <user@host>: Recipient address rejected"), and the message and stack
+                // trace would put the unmasked address into the log.
+                logger.error("Failed to send {} code email to {}: {}", purpose, maskEmail(to), e.javaClass.name)
             }
         }
     }
