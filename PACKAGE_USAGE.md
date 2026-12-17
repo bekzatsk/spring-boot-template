@@ -24,6 +24,20 @@ Two artifacts, one version (`0.2.0`):
 </dependency>
 ```
 
+Gradle (Kotlin DSL):
+
+```kotlin
+implementation("kz.innlab:auth-spring-boot-starter:0.2.0")
+implementation("kz.innlab:notification-spring-boot-starter:0.2.0") // only for push / mail API
+```
+
+Gradle (Groovy DSL):
+
+```groovy
+implementation 'kz.innlab:auth-spring-boot-starter:0.2.0'
+implementation 'kz.innlab:notification-spring-boot-starter:0.2.0' // only for push / mail API
+```
+
 | Artifact | Auto-configuration (`META-INF/spring/…AutoConfiguration.imports`) | Packages |
 |----------|------------------------------------------------------------------|----------|
 | `auth-spring-boot-starter` | `AuthAutoConfiguration`, `CoreDefaultsAutoConfiguration` | `kz.innlab.starter.authentication`, `.user`, `.shared`, `.config`, `.autoconfigure` |
