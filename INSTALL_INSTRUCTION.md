@@ -502,7 +502,7 @@ cd /path/to/{projectName}/backend && ./mvnw spring-boot:run
    ./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false
    ```
 
-5. **Deploy.** Обычный путь — тег `vX.Y.Z` после мержа bump в `master`: workflow `.github/workflows/release.yml` (environment `maven-central`) проверяет версию, тесты, подписывает и загружает — см. [DEPLOY_MVN.md](DEPLOY_MVN.md). Запасной ручной путь — из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: parent pom, `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; `demo-app` не публикуется. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
+5. **Deploy.** Обычный путь — Flux CI после мержа bump в `master`: CI/CD → Run pipeline на `master` с input `version`, пайплайн `.flux-ci.yml` проверяет версию и состав bundle, затем ручной job `deploy` прогоняет тесты, подписывает и загружает (protected-переменные Flux); тег `vX.Y.Z` — руками после Publish. См. [DEPLOY_MVN.md](DEPLOY_MVN.md). Запасной ручной путь — из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: parent pom, `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; `demo-app` не публикуется. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
    ```bash
    export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
    ./mvnw clean deploy -P release -DskipTests

@@ -2,73 +2,87 @@
 
 Quick reference. Full background: `INSTALL_INSTRUCTION.md` §1 Option A.
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a `v*` tag is pushed.
-The workflow stops the deployment at VALIDATED; publishing stays a manual click on Central. The
-manual deploy from the owner's Mac (below, **Manual release**) is the fallback.
+Releases are built by **Flux CI** (`.flux-ci.yml` in the repository root): a pipeline started by
+hand on `master` with the release version. It stops the deployment at VALIDATED; publishing stays a
+manual click on Central, and the tag `vX.Y.Z` is pushed by hand after that (Flux has no tag
+pipelines). Build and test on every push and PR stay in GitHub Actions (`ci.yml`,
+`security-scan.yml`). The manual deploy from the owner's Mac (below, **Manual release**) is the
+fallback.
 
-## Release from GitHub Actions
+## Release from Flux CI
 
-### One-time setup (the owner, in the GitHub repository settings)
+### One-time setup (the owner, in Flux)
 
-1. **Settings → Environments → New environment `maven-central`.**
-   - *Required reviewers*: yourself — every release run waits for an approval before it gets the
-     secrets.
-   - *Deployment branches and tags*: **Selected branches and tags**, add the tag rule `v*`, so the
-     secrets are never handed to a run from another ref.
-2. **Environment secrets** of `maven-central` (not repository secrets, so no other workflow sees them):
+1. **CI/CD → Secrets**, project scope, every one marked **protected** (protected variables reach
+   only pipelines of protected branches; `master`, the default branch, is always protected):
 
-   | Secret | Value |
-   |--------|-------|
+   | Variable | Value |
+   |----------|-------|
    | `CENTRAL_TOKEN_USERNAME` | user token name from central.sonatype.com → Account → Generate User Token |
    | `CENTRAL_TOKEN_PASSWORD` | user token password from the same page |
    | `GPG_PRIVATE_KEY` | armored private signing key: `gpg --armor --export-secret-keys D613F472A9A59A52` |
    | `GPG_PASSPHRASE` | passphrase of that key |
 
-   Paste the values straight into the GitHub form; do not save the exported key to a file.
-3. Optional: **Settings → Rules → Rulesets**, a tag ruleset on `v*` restricting who may create tags.
+   Paste the values straight into the Flux form; do not save the exported key to a file.
+2. **CI/CD → Config** picks up `.flux-ci.yml` from `master` (first open, *Sync from repo*, or a push
+   that touches it). The push trigger is not needed: `workflow:rules` create the pipeline only for a
+   manual run (`web` or `api`) of the default branch, so a push never starts a release.
+3. The GitHub environment `maven-central` and its secrets are no longer used and can be deleted.
+
+**Who can merge into `master` holds these variables.** A merged change to `.flux-ci.yml` can print
+or send them anywhere; Flux masks values in logs by exact match, which is a courtesy, not a
+boundary. Keep the right to merge into `master` with the people who may publish.
 
 ### Per release
 
-1. On a branch: set the version in all four poms, the dependency snippets and `CHANGELOG.md`
-   (details in **Manual release → 1. Bump version**):
+1. On a branch: set the version in all four poms, the dependency snippets and give the release its
+   date in `CHANGELOG.md` (details in **Manual release → 1. Bump version**):
    ```bash
    ./mvnw versions:set -DnewVersion=0.X.Y -DgenerateBackupPoms=false
    ```
    `CHANGELOG.md` needs a heading `## 0.X.Y` (a date after ` — ` is fine).
 2. PR into `master`, green CI, merge.
-3. Tag the merge commit and push the tag:
-   ```bash
-   git checkout master && git pull
-   git tag v0.X.Y && git push origin v0.X.Y
-   ```
-4. Actions → **Release** → approve the `maven-central` deployment. The job:
-   - fails before building unless the tag is `v<version>`, the version is not a `-SNAPSHOT`, the parent
-     and every module resolve to it, and `CHANGELOG.md` has its section
-     (`scripts/ci/check-release-version.sh`);
-   - stages the bundle without credentials or signing and fails unless it holds exactly the parent,
-     the core (with `-tests.jar`) and notification, no `demo-app` (`scripts/ci/check-staged-bundle.sh`),
-     and unless the starter jars are free of `application*.yaml` and key material
-     (`scripts/ci/check-starter-jars.sh`, the same check as in `ci.yml`);
-   - runs `./mvnw clean deploy -P release` **with the tests**, signs and uploads; the plugin waits
-     until the deployment is VALIDATED.
-5. https://central.sonatype.com/publishing/deployments — check that the deployment lists all three
+3. Flux → the project → **CI/CD → Run pipeline**: branch `master`, input `version` = `0.X.Y`
+   (without the `v`; it must match `^\d+\.\d+\.\d+$`, and the default `0.0.0` is refused by `check`).
+4. Wait for the two automatic jobs:
+   - **check** fails unless the version is not a `-SNAPSHOT`, the parent and every module resolve to
+     it, and `CHANGELOG.md` has its section (`scripts/ci/check-release-version.sh`);
+   - **stage** stages the bundle without credentials or signing and fails unless it holds exactly
+     the parent, the core (with `-tests.jar`) and notification, no `demo-app`
+     (`scripts/ci/check-staged-bundle.sh`), and unless the starter jars are free of
+     `application*.yaml` and key material (`scripts/ci/check-starter-jars.sh`, the same check as in
+     `ci.yml`).
+5. The pipeline reads **BLOCKED** at **deploy**. Press play and confirm the dialog (it names the
+   version). The job checks that the four variables are present, imports the key, writes a
+   `settings.xml` whose `central` server reads the token from the environment, and runs
+   `./mvnw clean deploy -P release` **with the tests**; the plugin waits until the deployment is
+   VALIDATED. Only one deploy runs at a time (`resource_group: maven-central`), and it is never
+   retried automatically.
+6. https://central.sonatype.com/publishing/deployments — check that the deployment lists all three
    components, then **Publish** (see **4. Manual publish** for the status flow), and verify
    (**5. Verify**).
+7. Tag the released commit by hand (the deploy log prints the exact command):
+   ```bash
+   git checkout master && git pull
+   git tag v0.X.Y <commit of the pipeline> && git push origin v0.X.Y
+   ```
 
-A failed run before the upload can be repeated: Actions → **Release** → *Run workflow* with the tag
-(e.g. `v0.2.0`), or fix on `master`, delete and re-push the tag. A run that uploaded leaves a
-deployment on Central: drop it there before re-running, and if Sonatype rejected it, bump the patch
-version — a version that reached Central cannot be reused. Two runs for the same tag never overlap
-(`concurrency`). The checks run locally too: `scripts/ci/test-release-checks.sh` (self-test, CI runs
-it on every PR).
+A failed run before the upload can be repeated: fix on `master`, then Run pipeline again (or Retry
+the failed job). A run that uploaded leaves a deployment on Central: drop it there before running
+again, and if Sonatype rejected it, bump the patch version — a version that reached Central cannot be
+reused. The checks run locally too: `scripts/ci/test-release-checks.sh` (self-test, CI runs it on
+every PR).
 
 GPG in CI: the key is imported with `gpg --batch --import`; `maven-gpg-plugin` signs with
-`--pinentry-mode loopback` and `bestPractices`, reading the passphrase from `MAVEN_GPG_PASSPHRASE`,
-so no tty and no passphrase in `settings.xml`.
+`--pinentry-mode loopback` and `bestPractices`, reading the passphrase from `MAVEN_GPG_PASSPHRASE`
+(set from `GPG_PASSPHRASE`), so no tty and no passphrase in `settings.xml`. The jobs use
+`eclipse-temurin:25-jdk` (installing `gnupg` and `unzip` if the image lacks them) and a Maven
+repository inside the job's workspace, not a shared `~/.m2`: a release builds from what Central
+serves.
 
 ## Manual release (fallback)
 
-Use it only when Actions cannot run. Same result: one deployment, stopped at VALIDATED.
+Use it only when Flux CI cannot run. Same result: one deployment, stopped at VALIDATED.
 
 ### One-time setup on the Mac (already done — don't repeat)
 
@@ -184,9 +198,8 @@ git tag v0.X.Y
 git push && git push --tags
 ```
 
-The pushed tag starts the **Release** workflow. The version is already on Central, so **reject** the
-`maven-central` deployment approval in Actions (unapproved, the run gets no secrets and uploads
-nothing).
+Pushing the tag starts nothing: Flux has no tag pipelines, and the release pipeline runs only by
+hand.
 
 ## Common failures
 
@@ -199,9 +212,10 @@ nothing).
 | `Failed to deploy: version already exists` | Re-publishing same version | Bump patch — Maven Central forbids overwrite |
 | `Unsupported class file major version` | Java/Kotlin do not match project baseline | `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"` and use Kotlin 2.4.21 |
 | Sonatype validation: `missing javadoc` | Plugin not bound | Verify the `release` profile's `empty-javadoc-jar` execution (`maven-jar-plugin`, classifier `javadoc`, directory `.empty-javadoc`) |
-| CI: `secret GPG_PRIVATE_KEY is not set` / `gpg: signing failed: No secret key` | Secret missing, or set as a repository secret instead of in the `maven-central` environment | Add it under Settings → Environments → `maven-central` |
-| CI: `401` / `Unauthorized` from the central-publishing plugin | `CENTRAL_TOKEN_USERNAME`/`CENTRAL_TOKEN_PASSWORD` wrong or revoked | Generate a new user token on central.sonatype.com, update both secrets |
-| CI: `tag 'v…' expects '…'` / `CHANGELOG.md has no '## …' section` | Tag pushed before the version bump was merged, or for the wrong commit | Delete the tag (`git push origin :refs/tags/vX.Y.Z`), merge the bump, tag again |
+| CI (deploy): `переменная … не задана или ветка не защищена` / `gpg: signing failed: No secret key` | Variable missing in Flux CI/CD → Secrets, or the pipeline ran on a branch that is not protected | Add it as a protected project variable; run the pipeline on `master` |
+| CI: `401` / `Unauthorized` from the central-publishing plugin | `CENTRAL_TOKEN_USERNAME`/`CENTRAL_TOKEN_PASSWORD` wrong or revoked | Generate a new user token on central.sonatype.com, update both variables in Flux |
+| CI (check): `tag 'v…' expects '…'` / `CHANGELOG.md has no '## …' section` | The version bump is not merged into `master` yet, or the `version` input is wrong | Merge the bump, Run pipeline again with the version from the poms |
+| Run pipeline: ``input `version` does not match`` | `version` given with a `v` or a qualifier | Enter `0.X.Y` only |
 | Sonatype validation: `signature missing` | GPG sign step skipped | Check `maven-gpg-plugin` bound to `verify` phase in `release` profile |
 
 ## TL;DR (manual release)

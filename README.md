@@ -900,12 +900,14 @@ message and the details stay in the server log.
 
 ## Publishing (Maintainers)
 
-Releases go to **Maven Central** from GitHub Actions: pushing a tag `vX.Y.Z` runs
-`.github/workflows/release.yml` (tests, GPG signing, upload through the `release` profile) in the
-`maven-central` environment. Full steps, secrets and the manual fallback: [DEPLOY_MVN.md](DEPLOY_MVN.md).
+Releases go to **Maven Central** from Flux CI: after the version bump is merged into `master`,
+Flux → CI/CD → **Run pipeline** on `master` with the input `version` runs `.flux-ci.yml` (version
+check, dry-run staging, then a manual **deploy** with tests, GPG signing and upload through the
+`release` profile). Full steps, the protected Flux variables and the manual fallback:
+[DEPLOY_MVN.md](DEPLOY_MVN.md). Flux has no tag pipelines: tag the release by hand after publishing.
 
 ```bash
-git tag v0.X.Y && git push origin v0.X.Y   # after the version bump is merged into master
+git tag v0.X.Y && git push origin v0.X.Y   # after the deployment is published on Central
 ```
 
 The deployment stops at VALIDATED and is published by hand at
