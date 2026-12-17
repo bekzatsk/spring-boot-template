@@ -10,7 +10,6 @@ import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.authentication.repository.TelegramAuthSessionRepository
 import kz.innlab.starter.authentication.dto.IssuedCode
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
-import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.user.service.UserService
 import kz.innlab.starter.config.TelegramAuthProperties
@@ -30,7 +29,6 @@ class TelegramAuthService(
     private val userService: UserService,
     private val authTokenIssuer: AuthTokenIssuer,
     private val verificationCodeService: VerificationCodeService,
-    private val rateLimiter: RateLimiter,
     private val afterCommitRunner: AfterCommitRunner,
     private val messages: TelegramBotMessages,
     private val telegramProperties: TelegramAuthProperties
@@ -345,12 +343,7 @@ class TelegramAuthService(
         if (lastSentAt != null && lastSentAt.plusSeconds(telegramProperties.resendCooldownSeconds) > now) {
             throw IllegalStateException("Please wait before requesting a new code")
         }
-        if (!rateLimiter.tryAcquire(
-                "telegram-resend:${session.sessionId}",
-                telegramProperties.maxResendsPerSession,
-                telegramProperties.sessionTtlSeconds
-            )
-        ) {
+        if (session.resendCount >= telegramProperties.maxResendsPerSession) {
             throw IllegalStateException("Resend limit reached for this session. Start a new session.")
         }
 
@@ -358,6 +351,8 @@ class TelegramAuthService(
         // The resend request comes from the user, so the per-client limit is charged to its address.
         val issued = verificationCodeService.createCode(telegramUserId.toString(), VerificationPurpose.TELEGRAM_LOGIN)
 
+        // Counted only now: a refused issuance above throws and uses up no resend.
+        session.resendCount++
         session.verificationId = issued.verificationId
         session.codeSentAt = now
         session.status = TelegramSessionStatus.CODE_SENT

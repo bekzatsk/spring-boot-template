@@ -35,6 +35,13 @@ class TelegramAuthSession(
     @Column(name = "code_sent_at")
     var codeSentAt: Instant? = null
 
+    /**
+     * Codes resent in this session, against `max-resends-per-session`. In the database so the cap
+     * holds across instances and restarts; raised only once a code was actually issued.
+     */
+    @Column(name = "resend_count", nullable = false)
+    var resendCount: Int = 0
+
     @Column(name = "telegram_user_id")
     var telegramUserId: Long? = null
 
