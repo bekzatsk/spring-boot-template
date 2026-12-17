@@ -1,10 +1,56 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-First step of moving notification into its own artifact: the core (authentication, user) no
-longer needs any notification bean. No breaking changes for applications that only configure the
-starter.
+The starter is split into two artifacts: `kz.innlab:auth-spring-boot-starter` (authentication, user,
+every Flyway migration) and `kz.innlab:notification-spring-boot-starter` (push, topics, preferences,
+the mail API, IMAP, `mail_history`). The core no longer needs any notification bean. An application
+that only uses authentication keeps one dependency; one that uses notification adds the second —
+see **Upgrading from 0.1.x**.
+
+### Upgrading from 0.1.x
+
+1. **Push and mail moved to a second artifact.** Push notifications, topics, preferences,
+   `/api/v1/notifications/**`, `/api/v1/mail/**`, the IMAP inbox and `mail_history` now come from
+   `kz.innlab:notification-spring-boot-starter`. If you use any of them, add it next to the core
+   (it depends on the core, so it alone is enough too):
+
+   ```xml
+   <dependency>
+     <groupId>kz.innlab</groupId>
+     <artifactId>notification-spring-boot-starter</artifactId>
+     <version>0.2.0</version>
+   </dependency>
+   ```
+
+   Without it these endpoints are not mapped and their beans (`NotificationService`,
+   `DeviceTokenService`, `MailService`, `ImapService`, …) do not exist.
+2. **`spring-boot-starter-mail` is optional in the core.** Without the notification module,
+   one-time codes go out by email through the core's `SmtpEmailService` only with
+   `app.mail.enabled=true` **and** `spring-boot-starter-mail` on the classpath — add it explicitly.
+   Without it codes go to `ConsoleEmailService`, which logs that a code was sent (never the code),
+   and a production profile refuses to start unless `allow-email` is waived.
+3. **The notification tables stay in the `auth` schema.** `device_tokens`, `notification_history`,
+   `notification_topics`, `notification_preferences` and `mail_history` are created by the core's
+   migrations (V3, V4, V10, V14, V18), so they exist even without the notification module. That is
+   expected: leave them in place, and do not expect a separate migration set for notification.
+4. **Classes moved packages** — update imports if you reference them; bean names stay:
+   - `ConsoleEmailService` → `kz.innlab.starter.authentication.service`;
+   - `MailConfig`, `NotificationConfig`, `FirebaseConfig`, `DeviceTokenProperties` →
+     `kz.innlab.starter.notification.config`;
+   - `NotificationAutoConfiguration`, `NotificationProductionSafetyConfiguration` →
+     `kz.innlab.starter.notification.autoconfigure`.
+5. **`jsoup` and `firebase-admin` come with the notification module**, not the core. If your own
+   code uses either and you only depend on the core, declare it yourself.
+6. **Your own `EmailService` or `DeviceRegistrationRevoker` wins.** The notification beans that
+   implement these ports (`deviceTokenService`, `smtpMailService`, `externalMailService`) are
+   `@Fallback`; in 0.1.x your bean next to them failed startup with "two candidates".
+7. **With your own `MailService` and `app.mail.enabled=true`, codes now go over SMTP**
+   (`smtpEmailService`), not to the console as in 0.1.x.
+8. **New extension point `AuthorizationRulesCustomizer`**: a bean of it adds URL rules to the
+   starter's filter chain after the admin rules and before every `permitAll`.
+9. **Properties and bean names are unchanged.** No `app.*` key was renamed, and every bean keeps
+   its name.
 
 ### Added
 
