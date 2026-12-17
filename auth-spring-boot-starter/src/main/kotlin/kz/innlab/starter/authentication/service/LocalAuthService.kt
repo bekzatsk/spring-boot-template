@@ -6,7 +6,7 @@ import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.RequiredAction
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
-import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.UserProvisioningService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.authentication.AuthenticationManager
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -33,7 +33,7 @@ class LocalAuthService(
     private val authTokenProperties: AuthTokenProperties,
     private val rateLimiter: RateLimiter,
     private val rateLimitProperties: RateLimitProperties,
-    private val userService: UserService
+    private val userProvisioningService: UserProvisioningService
 ) {
 
     /** Register a new LOCAL email+password user. Existing accounts require a separate, authenticated linking flow. */
@@ -53,7 +53,7 @@ class LocalAuthService(
             // The required action gates protected APIs until email ownership is verified.
             newUser.requiredActions.add(RequiredAction.VERIFY_EMAIL)
         }
-        val user = userService.register(newUser, AuthProvider.LOCAL)
+        val user = userProvisioningService.register(newUser, AuthProvider.LOCAL)
 
         var verificationId: java.util.UUID? = null
         if (authTokenProperties.emailVerification.enabled) {

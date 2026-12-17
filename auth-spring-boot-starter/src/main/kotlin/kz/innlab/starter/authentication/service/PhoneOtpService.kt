@@ -4,7 +4,7 @@ import kz.innlab.starter.authentication.dto.AuthResponse
 import kz.innlab.starter.authentication.dto.OtpSendResult
 import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.shared.util.normalizeToE164
-import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.UserProvisioningService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -15,7 +15,7 @@ import java.util.UUID
 class PhoneOtpService(
     private val verificationCodeService: VerificationCodeService,
     private val codeDispatcher: CodeDispatcher,
-    private val userService: UserService,
+    private val userProvisioningService: UserProvisioningService,
     private val authTokenIssuer: AuthTokenIssuer
 ) {
 
@@ -54,7 +54,7 @@ class PhoneOtpService(
     fun verifyOtp(verificationId: UUID, rawPhone: String, code: String): AuthResponse {
         val phoneE164 = normalizeToE164(rawPhone)
         verificationCodeService.verifyCode(verificationId, phoneE164, VerificationPurpose.PHONE_LOGIN, code)
-        val user = userService.findOrCreatePhoneUser(phoneE164)
+        val user = userProvisioningService.findOrCreatePhoneUser(phoneE164)
         return authTokenIssuer.issue(user)
     }
 }

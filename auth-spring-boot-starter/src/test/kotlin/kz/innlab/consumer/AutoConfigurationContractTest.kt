@@ -60,6 +60,7 @@ import kz.innlab.starter.user.service.AdminUserService
 import kz.innlab.starter.user.service.RoleService
 import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.controller.AdminRoleController
+import kz.innlab.starter.user.service.UserProvisioningService
 import kz.innlab.starter.user.service.UserService
 import kz.innlab.starter.AuthAutoConfiguration
 import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
@@ -111,6 +112,7 @@ class AutoConfigurationContractTest {
         RoleService::class,
         AdminRoleController::class,
         UserService::class,
+        UserProvisioningService::class,
         AdminUserController::class,
         UserController::class,
         // shared

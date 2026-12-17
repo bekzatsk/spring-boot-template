@@ -2,7 +2,7 @@ package kz.innlab.starter.authentication.service
 
 import kz.innlab.starter.authentication.dto.AppleAuthRequest
 import kz.innlab.starter.authentication.dto.AuthResponse
-import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.UserProvisioningService
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service
 class AppleOAuth2Service(
     @Qualifier("appleJwtDecoder")
     private val appleJwtDecoder: JwtDecoder,
-    private val userService: UserService,
+    private val userProvisioningService: UserProvisioningService,
     private val authTokenIssuer: AuthTokenIssuer
 ) {
 
@@ -24,7 +24,7 @@ class AppleOAuth2Service(
     }
 
     // Deliberately NOT @Transactional: JWT decoding fetches Apple's JWKS over HTTP and must not
-    // hold a DB connection. DB work happens in the transactional userService/refreshTokenService calls.
+    // hold a DB connection. DB work happens in the transactional userProvisioningService/refreshTokenService calls.
     fun authenticate(request: AppleAuthRequest): AuthResponse {
         // Wrap JwtException (not a BadCredentialsException subtype) so AuthExceptionHandler returns 401
         val jwt = try {
@@ -50,7 +50,7 @@ class AppleOAuth2Service(
             .joinToString(" ")
             .takeIf { it.isNotBlank() }
 
-        val user = userService.findOrCreateAppleUser(
+        val user = userProvisioningService.findOrCreateAppleUser(
             providerId = sub,
             email = email,
             name = fullName

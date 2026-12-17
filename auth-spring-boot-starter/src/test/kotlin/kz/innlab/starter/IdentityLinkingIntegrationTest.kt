@@ -5,7 +5,7 @@ import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
-import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.UserProvisioningService
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
@@ -17,7 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest
 class IdentityLinkingIntegrationTest {
     @Autowired lateinit var users: UserRepository
     @Autowired lateinit var refreshTokens: RefreshTokenRepository
-    @Autowired lateinit var service: UserService
+    @Autowired lateinit var service: UserProvisioningService
 
     @BeforeEach
     fun cleanUp() {

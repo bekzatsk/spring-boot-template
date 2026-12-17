@@ -15,7 +15,7 @@ import kz.innlab.starter.user.repository.UserRepository
 import kz.innlab.starter.user.service.AdminUserService
 import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
-import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.UserProvisioningService
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterAll
@@ -129,7 +129,7 @@ class CoreWithoutNotificationTest {
                 it.passwordHash = "squatter-hash"
                 it.emailVerified = false
             })
-            val claimed = context.getBean(UserService::class.java).findOrCreateEmailOtpUser("claimed@example.com")
+            val claimed = context.getBean(UserProvisioningService::class.java).findOrCreateEmailOtpUser("claimed@example.com")
             assertThat(claimed.id).isEqualTo(squatted.id)
             assertThat(claimed.emailVerified).isTrue()
             assertThat(claimed.passwordHash).isNull()
