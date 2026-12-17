@@ -1,6 +1,6 @@
-# Package Usage — `auth-spring-boot-starter`
+# Package Usage — `auth-spring-boot-starter` and `notification-spring-boot-starter`
 
-Reference for consuming the starter from another Spring Boot project: how beans are exported, and the full catalog of injectable **services**, **repositories**, **models**, **enums**, and **pluggable interfaces**.
+Reference for consuming the starters from another Spring Boot project: how beans are exported, and the full catalog of injectable **services**, **repositories**, **models**, **enums**, and **pluggable interfaces**.
 
 > For install / config properties see [INSTALL_INSTRUCTION.md](INSTALL_INSTRUCTION.md) and [README.md](README.md). This file is the API surface reference.
 
@@ -8,18 +8,32 @@ Reference for consuming the starter from another Spring Boot project: how beans 
 
 ## 1. How beans reach your project
 
-The starter ships `AuthAutoConfiguration`:
+Two artifacts, one version (`0.2.0`):
 
-```kotlin
-@AutoConfiguration(before = [ServletWebSecurityAutoConfiguration::class])
-@AutoConfigurationPackage(basePackages = ["kz.innlab.starter"])
-@ComponentScan("kz.innlab.starter")
+```xml
+<dependency>
+  <groupId>kz.innlab</groupId>
+  <artifactId>auth-spring-boot-starter</artifactId>
+  <version>0.2.0</version>
+</dependency>
+<!-- Only for push, topics, preferences, notification history or the mail API / IMAP inbox -->
+<dependency>
+  <groupId>kz.innlab</groupId>
+  <artifactId>notification-spring-boot-starter</artifactId>
+  <version>0.2.0</version>
+</dependency>
 ```
 
-Registered via `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, so **just adding the dependency** auto-registers everything under `kz.innlab.starter`:
+| Artifact | Auto-configuration (`META-INF/spring/…AutoConfiguration.imports`) | Packages |
+|----------|------------------------------------------------------------------|----------|
+| `auth-spring-boot-starter` | `AuthAutoConfiguration`, `CoreDefaultsAutoConfiguration` | `kz.innlab.starter.authentication`, `.user`, `.shared`, `.config`, `.autoconfigure` |
+| `notification-spring-boot-starter` | `NotificationAutoConfiguration` (after `AuthAutoConfiguration`, before `CoreDefaultsAutoConfiguration`) | `kz.innlab.starter.notification` |
 
-- every `@Service`, `@Component`, `@Repository`, `@Configuration`
-- every `@Entity` (into the shared JPA persistence unit)
+Nothing is component-scanned: each auto-configuration declares its beans as `@Bean` methods with
+`@ConditionalOnMissingBean`. `@AutoConfigurationPackage("kz.innlab.starter")` makes the entities and
+repositories of both artifacts part of your JPA persistence unit. **Adding a dependency** is all it
+takes; the types in §2 *Notifications & Mail* and the notification rows of §3–§6 exist only with
+`notification-spring-boot-starter`.
 
 Inject any of them by type:
 
@@ -30,7 +44,7 @@ class MyService(
     private val userRepository: UserRepository,
     private val tokenService: TokenService,
     private val refreshTokenService: RefreshTokenService,
-    private val mailService: MailService,
+    private val mailService: MailService,   // notification-spring-boot-starter
 )
 ```
 
@@ -80,7 +94,7 @@ class MyService(
 | **TelegramAuthService** | `initSession(ip?)`, `verifyCode(sessionId, code)`, `resendCode(sessionId)`, `getSessionStatus(sessionId)`, webhook handlers | |
 | **OtpDeliveryService** | `sendCode(phoneE164, code)` | Orchestrates WhatsApp → SMS fallback. |
 
-### Notifications & Mail
+### Notifications & Mail (`notification-spring-boot-starter`)
 
 | Service | Method | Notes |
 |---------|--------|-------|
@@ -104,11 +118,11 @@ All `JpaRepository<Entity, UUID>` — you get `findById/save/delete/findAll` plu
 | **VerificationCodeRepository** | `existsByIdentifierAndPurposeAndCreatedAtAfter`, `deleteAllByIdentifierAndPurpose`, `deleteExpiredOrUsed(cutoff)` |
 | **SmsVerificationRepository** | `existsByPhoneAndCreatedAtAfter`, `deleteAllByPhone`, `findActiveByPhone`, `deleteExpiredOrUsed` |
 | **TelegramAuthSessionRepository** | `findBySessionId`, `findFirstByTelegramUserIdAndStatusOrderByCreatedAtDesc`, `countByIpAddressAndCreatedAtAfter`, `countByTelegramUserIdAndCreatedAtAfter`, `deleteExpired` |
-| **DeviceTokenRepository** | `findByUserId`, `findByUserIdAndDeviceId`, `deleteByFcmToken`, `deleteAllByFcmTokenIn` |
-| **NotificationHistoryRepository** | `findByUserIdBeforeCursor(...)`, `findByUserIdLatest(...)` |
-| **NotificationTopicRepository** | `findByName`, `existsByName` |
-| **NotificationPreferenceRepository** | `findByUserId`, `findByUserIdAndChannel` |
-| **MailHistoryRepository** | `findByUserId(userId)` |
+| **DeviceTokenRepository** ⁿ | `findByUserId`, `findByUserIdAndDeviceId`, `deleteByFcmToken`, `deleteAllByFcmTokenIn` |
+| **NotificationHistoryRepository** ⁿ | `findByUserIdBeforeCursor(...)`, `findByUserIdLatest(...)` |
+| **NotificationTopicRepository** ⁿ | `findByName`, `existsByName` |
+| **NotificationPreferenceRepository** ⁿ | `findByUserId`, `findByUserIdAndChannel` |
+| **MailHistoryRepository** ⁿ | `findByUserId(userId)` |
 | **AdminAuditLogRepository** | `findByAdminIdOrderByCreatedAtDesc`, `findByTargetIdOrderByCreatedAtDesc` |
 
 ---
@@ -122,14 +136,17 @@ All `JpaRepository<Entity, UUID>` — you get `findById/save/delete/findAll` plu
 | **VerificationCode** | `verification_codes` | `identifier`, `purpose`, `codeHash`, `expiresAt`, `newValue?`, `userId?`, `used`, `attempts` |
 | **SmsVerification** | `sms_verifications` | `phone`, `codeHash`, `expiresAt`, `used`, `attempts` |
 | **TelegramAuthSession** | `telegram_auth_sessions` | `sessionId`, `status`, `codeHash?`, `attempts`, `telegramUserId?`, `telegramChatId?`, `phone?`, `ipAddress?`, `verifiedAt?` |
-| **DeviceToken** | `device_tokens` | `userId`, `platform`, `fcmToken`, `deviceId` |
-| **NotificationHistory** | `notification_history` | `userId`, `type`, `recipient`, `title`, `body`, `data?`, `status` |
-| **NotificationTopic** | `notification_topics` | `name` |
-| **NotificationPreference** | `notification_preferences` | `userId`, `channel`, `enabled` |
-| **MailHistory** | `mail_history` | `userId`, `toAddress`, `subject`, `textBody?`, `htmlBody?`, `hasAttachments`, `status`, `attempts` |
+| **DeviceToken** ⁿ | `device_tokens` | `userId`, `platform`, `fcmToken`, `deviceId` |
+| **NotificationHistory** ⁿ | `notification_history` | `userId`, `type`, `recipient`, `title`, `body`, `data?`, `status` |
+| **NotificationTopic** ⁿ | `notification_topics` | `name` |
+| **NotificationPreference** ⁿ | `notification_preferences` | `userId`, `channel`, `enabled` |
+| **MailHistory** ⁿ | `mail_history` | `userId`, `toAddress`, `subject`, `textBody?`, `htmlBody?`, `hasAttachments`, `status`, `attempts` |
 | **AdminAuditLog** | `admin_audit_log` | `adminId`, `action`, `targetId?`, `before?`, `after?` |
 
 All extend `BaseEntity` (UUID v7 PK via `Persistable`).
+
+ⁿ — class in `notification-spring-boot-starter`. Its tables are created by the core's migrations, so
+they exist in the `auth` schema even without that dependency.
 
 ---
 
@@ -137,7 +154,7 @@ All extend `BaseEntity` (UUID v7 PK via `Persistable`).
 
 | Enum | Values |
 |------|--------|
-| **Role** | `USER`, `ADMIN` |
+| **Role** (a class, not an enum) | `USER`, `ADMIN` constants; other roles at runtime via `RoleService` |
 | **AuthProvider** | `GOOGLE`, `APPLE`, `LOCAL`, `TELEGRAM` |
 | **RequiredAction** | `UPDATE_PASSWORD`, `VERIFY_EMAIL`, `VERIFY_PHONE` |
 | **VerificationPurpose** | `FORGOT_PASSWORD`, `CHANGE_EMAIL`, `CHANGE_PHONE`, `VERIFY_EMAIL` |
@@ -157,9 +174,11 @@ Declare your own `@Bean` — starter's default backs off automatically.
 |-----------|--------|--------------|
 | **SmsService** | `sendCode(phone, code)` | `ConsoleSmsService` (logs). `TwilioSmsService` via config. |
 | **WhatsAppService** | `sendCode(phone, code)` | **none** (optional; OtpDeliveryService injects `Optional`). Must throw on failure for SMS fallback. |
-| **EmailService** | `sendCode(to, code, purpose)` | `ConsoleEmailService` (logs). |
-| **MailService** | `send(...)`, `sendEmail(...)` | `ConsoleMailService` / `SmtpMailService` / `ExternalMailService` by config. |
-| **PushService** | `sendToToken/​sendMulticast/​sendToTopic/​subscribeToTopic` | `FirebasePushService` when `app.firebase.enabled=true`. |
+| **EmailService** | `sendCode(to, code, purpose)` | With notification and mail enabled: `smtpMailService` / `externalMailService` (`@Fallback`, your bean wins). Core only: `SmtpEmailService` (`app.mail.enabled=true` + `spring-boot-starter-mail`), else `ConsoleEmailService` (logs). |
+| **DeviceRegistrationRevoker** | `revokeAllFor(userId)` | `deviceTokenService` with notification (`@Fallback`), else `NoOpDeviceRegistrationRevoker`. |
+| **AuthorizationRulesCustomizer** | `customize(rules: AuthorizeHttpRequestsDsl)` — URL rules after the admin rules, before every `permitAll` | none in the core; notification registers `notificationAuthorizationRules`. |
+| **MailService** ⁿ | `send(...)`, `sendEmail(...)` | `ConsoleMailService` / `SmtpMailService` / `ExternalMailService` by config. |
+| **PushService** ⁿ | `sendToToken/​sendMulticast/​sendToTopic/​subscribeToTopic` | `FirebasePushService` when `app.firebase.enabled=true`. |
 | **TelegramBotService** | `sendMessage(chatId, text)`, `requestContact(chatId, text, buttonText)`, `sendMessageRemovingKeyboard(chatId, text)` | console default. |
 
 ```kotlin
