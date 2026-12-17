@@ -1,5 +1,21 @@
 # Mail Service — API Documentation
 
+> **Where this lives.** This is the API of the external mail microservice that the starter can send
+> through (`app.mail.external.base-url` + `master-key`). Its client, `ExternalMailService`, and the
+> starter's own mail API (`/api/v1/mail/**`: send, IMAP inbox, `mail_history`) are part of
+> **`kz.innlab:notification-spring-boot-starter`** since 0.2.0, not of `auth-spring-boot-starter`.
+> Add that dependency to use either:
+>
+> ```xml
+> <dependency>
+>   <groupId>kz.innlab</groupId>
+>   <artifactId>notification-spring-boot-starter</artifactId>
+>   <version>0.2.0</version>
+> </dependency>
+> ```
+>
+> Without it, the core sends only one-time-code emails (SMTP via `SmtpEmailService`, or the console).
+
 Base URL: `http://localhost:8080`
 
 All requests and responses use `Content-Type: application/json`.
