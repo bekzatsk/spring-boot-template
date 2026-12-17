@@ -3,7 +3,6 @@ package kz.innlab.consumer
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.GreenMailUtil
 import com.icegreen.greenmail.util.ServerSetupTest
-import kz.innlab.starter.AuthAutoConfiguration
 import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.authentication.service.EmailOtpService
 import kz.innlab.starter.authentication.service.EmailService
@@ -24,14 +23,15 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.boot.autoconfigure.AutoConfigurationPackage
-import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner
-import org.springframework.context.annotation.Import
+import org.springframework.context.ApplicationContext
+import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.JavaMailSenderImpl
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.util.ClassUtils
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -73,20 +73,43 @@ class CoreWithoutNotificationTest {
             }
         })
 
+    /**
+     * Every bean of a context by name, with its user-visible type. Configuration classes are left
+     * out: they are how the beans got there, not what an application injects.
+     */
+    private fun beans(context: ApplicationContext): Map<String, Class<*>> =
+        context.beanDefinitionNames.mapNotNull { name ->
+            context.getType(name)?.let { name to ClassUtils.getUserClass(it) }
+        }.filter { (_, type) -> !AnnotatedElementUtils.hasAnnotation(type, Configuration::class.java) }
+            .toMap()
+
+    private fun isNotificationService(type: Class<*>) =
+        type.packageName.startsWith("kz.innlab.starter.notification.") && !type.packageName.endsWith(".repository")
+
+    /**
+     * The core-only context is judged by what it holds, compared with the full starter: it lacks
+     * the notification services and keeps every other bean — the starter's and the ones its
+     * configurations declare with library types (OpenAPI, JWT, security) — under the same name
+     * and type.
+     */
     @Test
-    fun `core-only runner is the starter without the notification configurations`() {
-        val starterImports = AuthAutoConfiguration::class.java.getAnnotation(Import::class.java).value.map { it.java }
-        val coreImports = CoreOnlyAutoConfiguration::class.java.getAnnotation(Import::class.java).value.map { it.java }
-        assertThat(starterImports).containsAll(NOTIFICATION_CONFIGURATIONS)
-        assertThat(coreImports).containsExactlyElementsOf(starterImports - NOTIFICATION_CONFIGURATIONS)
+    fun `core-only context is the full starter minus the notification services`() {
+        lateinit var full: Map<String, Class<*>>
+        consumerContextRunner().run { full = beans(it) }
+        assertThat(full.values.filter(::isNotificationService))
+            .describedAs("the full starter has notification services to drop")
+            .isNotEmpty
 
-        fun properties(type: Class<*>) = type.getAnnotation(EnableConfigurationProperties::class.java).value.toList()
-        assertThat(properties(CoreOnlyAutoConfiguration::class.java))
-            .containsExactlyInAnyOrderElementsOf(properties(AuthAutoConfiguration::class.java))
+        coreOnlyContextRunner().run { context ->
+            val core = beans(context)
+            assertThat(core.filterValues(::isNotificationService).keys)
+                .describedAs("notification services in the core-only context")
+                .isEmpty()
 
-        fun packages(type: Class<*>) = type.getAnnotation(AutoConfigurationPackage::class.java).basePackages.toList()
-        assertThat(packages(CoreOnlyAutoConfiguration::class.java))
-            .isEqualTo(packages(AuthAutoConfiguration::class.java))
+            val expected = full.filterValues { !isNotificationService(it) }
+            val missing = expected.filter { (name, type) -> core[name] != type }.keys
+            assertThat(missing).describedAs("core beans missing or of another type without notification").isEmpty()
+        }
     }
 
     @Test

@@ -54,7 +54,8 @@ val NOTIFICATION_CONFIGURATIONS: Set<Class<*>> = setOf(
 
 /**
  * [kz.innlab.starter.AuthAutoConfiguration] without [NOTIFICATION_CONFIGURATIONS]. The lists are
- * copies; `CoreWithoutNotificationTest` fails when they drift from the real ones.
+ * copies; `CoreWithoutNotificationTest` compares the resulting context with the full starter's and
+ * fails when a core bean goes missing.
  *
  * Deliberately not annotated @Configuration: ConsumerApplication scans this package, and would
  * otherwise import it into every consumer @SpringBootTest. @Import alone makes it a configuration
