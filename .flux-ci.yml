@@ -54,7 +54,11 @@ check:
   timeout: 15m
   script:
     - scripts/ci/check-release-version.sh release.env
+  # `paths` as well as the dotenv report: Flux fails a job that `needs` check when check uploaded
+  # only a report and no artifact of its own ("artifact check-… not found"), as the first 0.2.1 run
+  # did. The file lands in stage's and deploy's workspace and is not used there.
   artifacts:
+    paths: [release.env]
     reports:
       dotenv: release.env
     expire_in: 30 days
@@ -80,7 +84,11 @@ stage:
 deploy:
   extends: .release
   stage: deploy
-  needs: [check, stage]
+  # stage uploads no artifact: take it for ordering only, or Flux fails deploy the way it failed stage.
+  needs:
+    - check
+    - job: stage
+      artifacts: false
   resource_group: maven-central
   retry: 0
   timeout: 60m
