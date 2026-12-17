@@ -2,6 +2,17 @@ package kz.innlab.starter.notification.service
 
 import kz.innlab.starter.notification.model.PushTargetType
 
+/**
+ * The port to a push provider (FCM, APNs, OneSignal, …). A "target" is whatever the provider
+ * addresses a device by; a device's registration is removed once its target is reported stale.
+ *
+ * Reporting stale (permanently dead) targets:
+ * - single sends ([sendToToken], [sendToFid]) throw [StalePushTargetException];
+ * - multicast sends ([sendMulticast], [sendMulticastToTargets]) return them.
+ *
+ * Any other failure is thrown as any other exception: the send is recorded as failed and the
+ * registration is kept. Topic sends and subscriptions report no stale targets.
+ */
 interface PushService {
     /** Sends to one FCM registration token. */
     fun sendToToken(token: String, title: String, body: String, data: Map<String, String>): String?

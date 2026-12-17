@@ -9,6 +9,10 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 
 ### Added
 
+- `StalePushTargetException`: the way a `PushService` reports a dead target from a single send, so
+  that the registration is removed with any provider, not only FCM. The contract is in the
+  `PushService` KDoc. An existing implementation keeps compiling and working; until it throws this
+  exception, its single sends remove nothing.
 - **Message broker seams.** The core's `DomainEventPublisher` port carries `user.*` domain
   events (`UserRegisteredEvent`, `UserDeletedEvent`, `UserPasswordChangedEvent`,
   `UserContactChangedEvent`, `UserRolesChangedEvent`). They are published after commit through
@@ -40,6 +44,11 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 
 ### Changed
 
+- `FirebasePushService.sendToToken` / `sendToFid` throw `StalePushTargetException` for a stale target
+  (the `FirebaseMessagingException` is its `cause`), and `NotificationDispatcher` no longer reacts to
+  `FirebaseMessagingException`. Code that wraps or calls `FirebasePushService` and catches that
+  exception for stale targets must catch the new one; a custom `PushService` that lets Firebase's
+  exception through must translate it to keep the cleanup.
 - `NotificationDispatcher.dispatch*` and `MailDispatcher.dispatchEmail` are synchronous; the
   default publishers run them on `authStarterTaskExecutor` as before. Call `dispatch(job)` from a
   broker listener.
