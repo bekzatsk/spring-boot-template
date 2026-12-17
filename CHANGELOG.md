@@ -71,8 +71,8 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `replaceRoles`, `dropUnprovenCredentials`.
 - **Telegram login codes live in `VerificationCodeService`** (purpose `TELEGRAM_LOGIN`, identifier
   the Telegram user id; length, lifetime, attempt limit and dev code from `app.auth.telegram.*`).
-  `TelegramAuthSession` keeps only the session state and `verificationId`; migration `V21` adds
-  `verification_id` and drops `code_hash`, `attempts`, `max_attempts`, `resend_count` from
+  `TelegramAuthSession` keeps the session state, `verificationId` and the resend count; migration
+  `V21` adds `verification_id` and drops `code_hash`, `attempts`, `max_attempts` from
   `telegram_auth_sessions`. A session waiting for its code during the upgrade answers
   `CODE_NOT_SENT` until a resend. URLs, JSON and the error codes of `TelegramVerifyResponse` are
   unchanged; what differs:
@@ -82,14 +82,14 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
     "too many requests" in the bot and stays pending (`/start` it again later), and a newer
     session's code replaces the older session's;
   - the bot start's send counts against the address that opened the session;
-  - the resend cap per session (`max-resends-per-session`) is counted by the `RateLimiter`, so it is
-    per instance with the default in-memory limiter.
+  - a resend refused by the cooldown or a send limit no longer counts against
+    `max-resends-per-session` (the cap stays in the database).
 - `VerificationCodeService.createCode` and `verifyCode` no longer mark the caller's transaction
   rollback-only when they refuse (cooldown, send limit, wrong code, budget): a caller may catch the
   refusal. Callers that let it propagate roll back as before. The cooldown is thrown as
   `VerificationCodeService.CodeCooldownException`, an `IllegalStateException` (409, as before).
 - Constructor changes: `VerificationCodeService` (`TelegramAuthProperties`), `TelegramAuthService`
-  (`VerificationCodeService` and `RateLimiter` instead of `PasswordEncoder`).
+  (`VerificationCodeService` instead of `PasswordEncoder`).
 
 ## 0.2.1
 
