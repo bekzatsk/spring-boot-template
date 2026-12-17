@@ -47,6 +47,11 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
 - `CodeDispatcher`: the one way a code reaches `EmailService` or `OtpDeliveryService` — after
   commit, on `authStarterTaskExecutor` for the anti-enumeration flows, failures logged. The
   contract of `EmailService` (called outside a transaction, may block and throw) is in its KDoc.
+- `UserProvisioningService` (bean `userProvisioningService`): find-or-create of every sign-in
+  provider (`findOrCreateGoogleUser`, `linkGoogleAccount`, `findOrCreateAppleUser`,
+  `findOrCreatePhoneUser`, `findOrCreateEmailOtpUser`, `findOrCreateTelegramUser`,
+  `telegramUserHasPhone`) and `register`, split out of `UserService`, which keeps `findById`.
+  Declare a bean of this name to change how sign-in finds or creates users.
 
 ### Fixed
 
@@ -125,12 +130,24 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `OtpDeliveryService` and `AfterCommitRunner`), `SmtpEmailService` (no `AfterCommitRunner`),
   `LocalAuthController` (`PasswordRecoveryService`), `AccountManagementController`
   (`ReauthenticationService`). `ReauthProof` moved to `ReauthenticationService.kt`, same package.
+- Admin user creation lives in `AdminUserService.createUser`, which checks the recent login once
+  instead of twice; `RoleService.requireKnown`, the 409 for a taken email and `UserRegisteredEvent`
+  (`byAdmin = true`) are unchanged. Constructor changes: `UserService` (`UserRepository`,
+  `UserProvisioningService`, `AdminUserService`), `AdminUserService` (no `UserService`),
+  `LocalAuthService`, `GoogleOAuth2Service`, `AppleOAuth2Service`, `PhoneOtpService`,
+  `EmailOtpService` (`UserProvisioningService` instead of `UserService`). `TelegramAuthService` and
+  `TelegramBotConversation` still take `UserService`.
 
 ### Deprecated
 
 - `TelegramAuthService.handleWebhookStart` / `handleWebhookContact` / `handleWebhookText` /
   `handleWebhookDefault` / `handleWebhookHelp`: delegate to `TelegramBotConversation`; call it
   instead. To be removed in the next release.
+- `UserService.register`, `findOrCreateGoogleUser`, `linkGoogleAccount`, `findOrCreateAppleUser`,
+  `findOrCreatePhoneUser`, `findOrCreateEmailOtpUser`, `findOrCreateTelegramUser`,
+  `telegramUserHasPhone`: delegate to `UserProvisioningService`. `UserService.createUserByAdmin`:
+  delegates to `AdminUserService` and still writes no audit record; call
+  `AdminUserService.createUser(adminId, …)` instead. To be removed in the next minor release.
 
 ## 0.2.1
 

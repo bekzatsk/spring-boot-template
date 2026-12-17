@@ -267,7 +267,7 @@ Push sends accept only tokens registered to the caller; `body` up to 2,000 chara
 
 ⏱ Needs a recent login: the token's `auth_time` within `app.auth.security.admin-fresh-login-seconds`
 (default 900), otherwise `403 "Log in again to make this change"`. The rule is enforced in
-`AdminUserService` / `UserService.createUserByAdmin` themselves, so it also applies when your own
+`AdminUserService` itself (`createUser` included), so it also applies when your own
 endpoints call those services. For your own access-granting flows (e.g. invitations), inject
 `FreshLoginGuard` and call `requireFreshLogin()`. Admin endpoints are protected
 both by URL rules and by `@PreAuthorize`, so they stay closed if you disable or replace the

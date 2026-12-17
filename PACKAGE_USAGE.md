@@ -75,12 +75,13 @@ class MyService(
 
 | Service | Method | Returns / Notes |
 |---------|--------|-----------------|
-| **UserService** | `createUserByAdmin(email, rawPassword, name, roles?, temporary=false)` | `User`. Bypasses `registration.enabled`. Email taken → `IllegalStateException` (409). |
-| | `findOrCreateGoogleUser(providerId, email, name?, picture?)` | `User`. Idempotent link/create. |
+| **UserService** | `findById(id)` | `User` (throws if missing). `createUserByAdmin` and the `findOrCreate*` / `register` methods remain as `@Deprecated` delegates until the next minor release. |
+| **UserProvisioningService** | `findOrCreateGoogleUser(providerId, email, name?, picture?)`, `linkGoogleAccount(userId, providerId, email)` | `User`. Idempotent link/create. |
 | | `findOrCreateAppleUser(...)` | `User`. |
 | | `findOrCreatePhoneUser(phoneE164)` | `User` (`email=""`). Respects `registration.enabled`. Expects E.164. |
+| | `findOrCreateEmailOtpUser(email)` | `User`, after the code proved ownership of the address. |
 | | `findOrCreateTelegramUser(telegramUserId, telegramUsername?, phoneE164?)`, `telegramUserHasPhone(telegramUserId)` | `User`. |
-| | `findById(id)` | `User` (throws if missing). |
+| | `register(user, provider)` | `User`. Asks `RegistrationPolicy`, raises `UserRegisteredEvent`. |
 | **LocalAuthService** | `register(email, rawPassword, name?)` | `AuthResponse`. Honors `registration.enabled` + `email-verification.enabled`. |
 | | `login(email, rawPassword)` | `AuthResponse`. 401 on bad creds. |
 | **TokenService** | `generateAccessToken(userId, roles, requiredActions=emptySet())` | `String` (signed JWT). |
@@ -98,7 +99,7 @@ class MyService(
 | | `requireReauthentication(user, proof)` / `checkCurrentPassword(user, password)` | The policy behind email/phone change and change-password. |
 | **CodeDispatcher** | `sendEmail(to, code, purpose, mode)` / `sendPhone(phoneE164, code, verificationId, mode)` | Every code send: after commit, `BACKGROUND` on `authStarterTaskExecutor`, failures logged. |
 | | `requestPhoneChange(userId, phone)` / `verifyPhoneChange(userId, verificationId, phone, code)` | OTP phone change. |
-| **AdminUserService** | `list(query?, pageable)` → `Page<User>`; `findById(id)`; `updatePassword/​updateEmail/​updatePhone/​updateProfile/​updateRoles(adminId, targetId, …)`; `deleteUser(adminId, targetId)` | Writes `admin_audit_log`. Last-admin guardrails. |
+| **AdminUserService** | `createUser(adminId, email, rawPassword, name?, roles?, temporary)` — bypasses `registration.enabled`, email taken → `IllegalStateException` (409); `list(query?, pageable)` → `Page<User>`; `findById(id)`; `updatePassword/​updateEmail/​updatePhone/​updateProfile/​updateRoles(adminId, targetId, …)`; `deleteUser(adminId, targetId)` | Writes `admin_audit_log`. Last-admin guardrails. |
 
 ### OAuth / Phone / Telegram (social)
 
@@ -237,13 +238,14 @@ data class OtpSendResult(
 ```kotlin
 @Service
 class Onboarding(
-    private val userService: UserService,
+    private val adminUserService: AdminUserService,
     private val tokenService: TokenService,
     private val refreshTokenService: RefreshTokenService
 ) {
     @Transactional
-    fun createAndLogin(email: String, password: String, name: String? = null): AuthResponse {
-        val user = userService.createUserByAdmin(email, password, name, roles = setOf(Role.USER))
+    fun createAndLogin(adminId: UUID, email: String, password: String, name: String? = null): AuthResponse {
+        // Audited under adminId; needs a recent login of the calling admin (none needed without a caller).
+        val user = adminUserService.createUser(adminId, email, password, name, setOf(Role.USER), temporary = false)
         val access = tokenService.generateAccessToken(user.id, user.roles, user.requiredActions)
         val refresh = refreshTokenService.createToken(user)
         return AuthResponse(access, refresh, user.requiredActions.map { it.name })
@@ -259,7 +261,7 @@ import kz.innlab.starter.authentication.service.normalizeToE164
 @Transactional
 fun createPhoneUserAndLogin(rawPhone: String): AuthResponse {
     val phoneE164 = normalizeToE164(rawPhone)                 // "+77011234567"
-    val user = userService.findOrCreatePhoneUser(phoneE164)  // idempotent; email=""
+    val user = userProvisioningService.findOrCreatePhoneUser(phoneE164)  // idempotent; email=""
     val access = tokenService.generateAccessToken(user.id, user.roles, user.requiredActions)
     val refresh = refreshTokenService.createToken(user)
     return AuthResponse(access, refresh, user.requiredActions.map { it.name })
@@ -272,7 +274,7 @@ fun createPhoneUserAndLogin(rawPhone: String): AuthResponse {
 
 ## 9. Gotchas
 
-- **`findOrCreatePhoneUser` / social creators respect `registration.enabled`** → throw when registration is closed. `createUserByAdmin` **bypasses** it (admin-trusted).
+- **`findOrCreatePhoneUser` / social creators respect `registration.enabled`** → throw when registration is closed. `AdminUserService.createUser` **bypasses** it (admin-trusted).
 - **Phone users have `email = ""`, not `null`** (partial unique index `WHERE email != ''`).
 - **Always normalize phone** with `normalizeToE164()` before `findOrCreatePhoneUser` / `findByPhone` — else duplicates.
 - **Access control is via `requiredActions`** (JWT claim + `RequiredActionFilter`), not the `emailVerified` flag directly.
