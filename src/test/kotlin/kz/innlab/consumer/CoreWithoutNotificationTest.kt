@@ -32,6 +32,13 @@ import org.springframework.mail.javamail.JavaMailSenderImpl
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.util.ClassUtils
+import jakarta.servlet.Filter
+import kz.innlab.starter.authentication.service.TokenService
+import kz.innlab.starter.user.model.Role
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.context.WebApplicationContext
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -216,6 +223,104 @@ class CoreWithoutNotificationTest {
                 assertThat(message.allRecipients.single().toString()).isEqualTo("login@example.com")
                 assertThat(GreenMailUtil.getBody(message)).containsPattern("\\b\\d{6}\\b")
             }
+    }
+
+    /** The core brings its own JavaMailSender: a core-only application only sets app.mail.*. */
+    @Test
+    fun `core-only context with mail enabled builds its own mail sender and delivers a code`() {
+        coreOnlyContextRunner(
+            "app.mail.enabled=true",
+            "app.mail.smtp.host=localhost",
+            "app.mail.smtp.port=${greenMail.smtp.port}",
+            "app.mail.smtp.from=codes@example.com"
+        ).run { context ->
+            assertThat(context).hasNotFailed()
+            assertThat(context.getBeanNamesForType(JavaMailSender::class.java)).containsExactly("javaMailSender")
+            assertThat(context.getBeanNamesForType(EmailService::class.java)).containsExactly("smtpEmailService")
+
+            context.getBean(EmailService::class.java).sendCode("plain@example.com", "730215", "EMAIL_LOGIN")
+
+            val message = greenMail.receivedMessages.single()
+            assertThat(message.allRecipients.single().toString()).isEqualTo("plain@example.com")
+            assertThat(GreenMailUtil.getBody(message)).contains("730215")
+        }
+    }
+
+    private val notificationPaths = listOf(
+        "/api/v1/notifications/tokens",
+        "/api/v1/notifications/preferences",
+        "/api/v1/mail/history",
+        "/api/v1/mail/inbox"
+    )
+
+    private fun statusOf(context: ApplicationContext, path: String): Int {
+        val token = context.getBean(TokenService::class.java)
+            .generateAccessToken(UUID.randomUUID(), setOf(Role.USER, Role.ADMIN))
+        val mockMvc = MockMvcBuilders.webAppContextSetup(context as WebApplicationContext)
+            .addFilters<DefaultMockMvcBuilder>(context.getBean("springSecurityFilterChain", Filter::class.java))
+            .build()
+        return mockMvc.perform(get(path).header("Authorization", "Bearer $token")).andReturn().response.status
+    }
+
+    /** Signed in as an admin, so neither authentication nor the admin rules answer first. */
+    @Test
+    fun `notification and mail endpoints are 404 without the notification module`() {
+        coreOnlyContextRunner().run { context ->
+            notificationPaths.forEach { path ->
+                assertThat(statusOf(context, path)).describedAs(path).isEqualTo(404)
+            }
+        }
+        consumerContextRunner().run { context ->
+            notificationPaths.forEach { path ->
+                assertThat(statusOf(context, path)).describedAs(path).isNotEqualTo(404)
+            }
+        }
+    }
+
+    /**
+     * A consumer's own implementations win over the notification beans and the core defaults alike.
+     * deviceTokenService and smtpMailService implement the core's ports themselves and stay in the
+     * context for their own types; for the port they give way.
+     */
+    @Test
+    fun `consumer email service and device revoker win over the notification implementations`() {
+        val email = RecordingEmailService()
+        val revoker = DeviceRegistrationRevoker { }
+        consumerContextRunner("app.mail.enabled=true", "app.mail.smtp.host=localhost")
+            .withBean("consumerEmailService", EmailService::class.java, { email })
+            .withBean("consumerRevoker", DeviceRegistrationRevoker::class.java, { revoker })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context.getBean(EmailService::class.java)).isSameAs(email)
+                assertThat(context.getBean(DeviceRegistrationRevoker::class.java)).isSameAs(revoker)
+                assertThat(context).doesNotHaveBean(SmtpEmailService::class.java)
+                assertThat(context).doesNotHaveBean(ConsoleEmailService::class.java)
+                assertThat(context).doesNotHaveBean(NoOpDeviceRegistrationRevoker::class.java)
+                // The notification services keep running for their own types.
+                assertThat(context).hasSingleBean(DeviceTokenService::class.java)
+                assertThat(context.getBeanNamesForType(MailService::class.java)).containsExactly("smtpMailService")
+            }
+    }
+
+    @Test
+    fun `consumer mail service replaces the notification mail services`() {
+        val mail = ConsumerMailService()
+        consumerContextRunner("app.mail.enabled=true", "app.mail.smtp.host=localhost")
+            .withBean("consumerMailService", MailService::class.java, { mail })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context.getBeanNamesForType(MailService::class.java)).containsExactly("consumerMailService")
+                assertThat(context.getBean(MailService::class.java)).isSameAs(mail)
+            }
+        consumerContextRunner()
+            .withBean("consumerMailService", MailService::class.java, { mail })
+            .run { context ->
+                assertThat(context.getBeanNamesForType(MailService::class.java)).containsExactly("consumerMailService")
+            }
+    }
+
+    private class RecordingEmailService : EmailService {
+        override fun sendCode(to: String, code: String, purpose: String) = Unit
     }
 
     @Test

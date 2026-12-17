@@ -8,8 +8,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.util.concurrent.ThreadPoolExecutor
 
 /**
- * Async support for the starter's dispatchers ([kz.innlab.starter.notification.service.MailDispatcher],
- * [kz.innlab.starter.notification.service.NotificationDispatcher]).
+ * Async support for the starter's background work: the `@Async` methods of the starter's modules
+ * (the notification module's mail and push dispatchers among them) run on [STARTER_EXECUTOR].
  *
  * A dedicated, bounded executor is used instead of the default per-task executor so a mail/push
  * backlog (e.g. SMTP outage with retries) cannot spawn unbounded concurrent work. CallerRunsPolicy

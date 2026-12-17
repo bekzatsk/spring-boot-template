@@ -3,9 +3,10 @@ package kz.innlab.starter.user.service
 import java.util.UUID
 
 /**
- * Port for dropping every push-device registration of a user. Implemented by the notification
- * module ([kz.innlab.starter.notification.service.DeviceTokenService]) so the user module does not
- * depend on it — the same shape as [RefreshTokenRevoker].
+ * Port for dropping every push-device registration of a user, so the user module does not depend
+ * on whatever keeps those registrations — the same shape as [RefreshTokenRevoker]. The notification
+ * module implements it with its device-token service; without that module the core registers
+ * [NoOpDeviceRegistrationRevoker]. A consumer's own bean replaces either.
  */
 fun interface DeviceRegistrationRevoker {
     fun revokeAllFor(userId: UUID)

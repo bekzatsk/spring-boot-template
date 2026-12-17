@@ -6,7 +6,9 @@ import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import org.mockito.Mockito.mock
 import java.security.KeyPair
 import java.security.KeyPairGenerator
+import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.context.annotation.ImportCandidates
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration
 import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
@@ -35,17 +37,28 @@ import org.springframework.context.ConfigurableApplicationContext
  * backfill; this runner reproduces that position.
  */
 fun consumerContextRunner(vararg properties: String): WebApplicationContextRunner =
-    baseRunner(AuthAutoConfiguration::class.java)
+    baseRunner(starterAutoConfigurations())
         .withPropertyValues(*properties)
 
 /**
- * The starter as it will look once the notification module is a separate artifact: the core
- * configurations of [AuthAutoConfiguration] without [NOTIFICATION_CONFIGURATIONS], followed by
- * [CoreDefaultsAutoConfiguration]. Proves the core runs on its own default ports.
+ * The core alone — [AuthAutoConfiguration] and [CoreDefaultsAutoConfiguration] without the
+ * notification module's auto-configuration — as it will run once notification is a separate
+ * artifact. Proves the core runs on its own default ports.
  */
 fun coreOnlyContextRunner(vararg properties: String): WebApplicationContextRunner =
-    baseRunner(CoreOnlyAutoConfiguration::class.java)
+    baseRunner(listOf(AuthAutoConfiguration::class.java, CoreDefaultsAutoConfiguration::class.java))
         .withPropertyValues(*properties)
+
+/**
+ * The starter's auto-configurations exactly as a consumer application receives them: the
+ * `kz.innlab.starter` entries of `META-INF/spring/…AutoConfiguration.imports`. A configuration
+ * missing from that file is missing here too.
+ */
+fun starterAutoConfigurations(): List<Class<*>> =
+    ImportCandidates.load(AutoConfiguration::class.java, AuthAutoConfiguration::class.java.classLoader)
+        .candidates
+        .filter { it.startsWith("kz.innlab.starter.") }
+        .map { Class.forName(it) }
 
 /**
  * Firebase beans need a `FirebaseApp`, and the starter's own builds one from
@@ -72,7 +85,7 @@ fun WebApplicationContextRunner.inProduction(vararg properties: String): WebAppl
         *properties
     ).withBean(KeyPair::class.java, { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() })
 
-private fun baseRunner(starter: Class<*>): WebApplicationContextRunner = WebApplicationContextRunner()
+private fun baseRunner(starter: List<Class<*>>): WebApplicationContextRunner = WebApplicationContextRunner()
     .withInitializer(
         ConfigDataApplicationContextInitializer()
             as ApplicationContextInitializer<ConfigurableApplicationContext>
@@ -91,7 +104,6 @@ private fun baseRunner(starter: Class<*>): WebApplicationContextRunner = WebAppl
             ServletWebSecurityAutoConfiguration::class.java,
             SecurityFilterAutoConfiguration::class.java,
             WebMvcAutoConfiguration::class.java,
-            starter,
-            CoreDefaultsAutoConfiguration::class.java
+            *starter.toTypedArray()
         )
     )

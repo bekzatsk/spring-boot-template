@@ -72,7 +72,7 @@ class AutoConfigurationCoverageTest {
             .mapNotNull { it.beanClassName }
             .map { Class.forName(it) }
             // @Configuration is meta-annotated with @Component; those are imported, not registered
-            // as beans of their own type, and AuthAutoConfiguration pins them by @Import.
+            // as beans of their own type; AuthAutoConfiguration and NotificationAutoConfiguration pin them by @Import.
             .filterNot { AnnotatedElementUtils.hasAnnotation(it, Configuration::class.java) }
             .sortedBy { it.name }
     }

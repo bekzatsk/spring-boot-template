@@ -6,7 +6,7 @@ import kz.innlab.starter.notification.model.Platform
 import kz.innlab.starter.notification.model.PushTargetType
 import kz.innlab.starter.notification.repository.DeviceTokenRepository
 import org.slf4j.LoggerFactory
-import kz.innlab.starter.config.DeviceTokenProperties
+import kz.innlab.starter.notification.config.DeviceTokenProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant

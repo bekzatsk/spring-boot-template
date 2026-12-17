@@ -5,7 +5,7 @@ import kz.innlab.starter.authentication.service.ConsoleTelegramBotService
 import kz.innlab.starter.authentication.service.ConsoleSmsService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmsService
-import kz.innlab.starter.autoconfigure.NotificationProductionSafetyConfiguration
+import kz.innlab.starter.notification.autoconfigure.NotificationProductionSafetyConfiguration
 import kz.innlab.starter.config.ProductionSafetyConfig
 import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.notification.service.ConsoleMailService

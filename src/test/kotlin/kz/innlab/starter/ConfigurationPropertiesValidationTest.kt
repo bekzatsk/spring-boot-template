@@ -1,7 +1,7 @@
 package kz.innlab.starter
 
 import kz.innlab.starter.config.AuthTokenProperties
-import kz.innlab.starter.config.DeviceTokenProperties
+import kz.innlab.starter.notification.config.DeviceTokenProperties
 import kz.innlab.starter.config.TelegramAuthProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
