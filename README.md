@@ -76,7 +76,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-This installs the parent pom and both starters at the repository's version (`0.2.0-SNAPSHOT` on
+This installs the parent pom and both starters at the repository's version (`0.2.0` on
 `master`) into `~/.m2/repository`.
 
 ### 2. Configure `application.yaml`

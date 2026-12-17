@@ -524,7 +524,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-Parent pom and both starters go to `~/.m2/repository` (at the version in `pom.xml`, `0.2.0-SNAPSHOT` on `master`). Works only on your machine.
+Parent pom and both starters go to `~/.m2/repository` (at the version in `pom.xml`, `0.2.0` on `master`). Works only on your machine.
 
 ### Option C: GitHub Packages
 
