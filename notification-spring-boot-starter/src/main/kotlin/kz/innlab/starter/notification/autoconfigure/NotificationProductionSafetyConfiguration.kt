@@ -1,11 +1,11 @@
 package kz.innlab.starter.notification.autoconfigure
 
 import kz.innlab.starter.config.ConsoleFallbackProperties
+import kz.innlab.starter.config.LegacyConsoleFallbackProperties
 import kz.innlab.starter.config.OnProductionProfileCondition
 import kz.innlab.starter.notification.security.NotificationProductionSafetyCheck
 import kz.innlab.starter.notification.service.MailService
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Configuration
  */
 @Configuration(proxyBeanMethods = false)
 @Conditional(OnProductionProfileCondition::class)
-@EnableConfigurationProperties(ConsoleFallbackProperties::class)
+@EnableConfigurationProperties(ConsoleFallbackProperties::class, LegacyConsoleFallbackProperties::class)
 class NotificationProductionSafetyConfiguration {
 
     @Bean
@@ -27,7 +27,7 @@ class NotificationProductionSafetyConfiguration {
     fun notificationProductionSafetyCheck(
         mailService: ObjectProvider<MailService>,
         consoleFallbacks: ConsoleFallbackProperties,
-        @Value("\${app.security.allow-console-fallbacks:false}") allowConsoleFallbacks: Boolean
+        legacyFallbacks: LegacyConsoleFallbackProperties
     ): NotificationProductionSafetyCheck =
-        NotificationProductionSafetyCheck(mailService, consoleFallbacks, allowConsoleFallbacks)
+        NotificationProductionSafetyCheck(mailService, consoleFallbacks, legacyFallbacks.allowConsoleFallbacks)
 }

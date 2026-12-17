@@ -49,6 +49,10 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `FirebaseMessagingException`. Code that wraps or calls `FirebasePushService` and catches that
   exception for stale targets must catch the new one; a custom `PushService` that lets Firebase's
   exception through must translate it to keep the cleanup.
+- The production guard reads its settings from the same typed `@ConfigurationProperties` beans as
+  the features, so each default is written once. Property names, the checks and the
+  `productionSafetyGuard` bean name are unchanged. New `LegacyConsoleFallbackProperties` binds
+  `app.security.allow-console-fallbacks`.
 - `NotificationDispatcher.dispatch*` and `MailDispatcher.dispatchEmail` are synchronous; the
   default publishers run them on `authStarterTaskExecutor` as before. Call `dispatch(job)` from a
   broker listener.
