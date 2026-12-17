@@ -3,17 +3,16 @@ package kz.innlab.starter.authentication.service
 import kz.innlab.starter.authentication.dto.TelegramInitResponse
 import kz.innlab.starter.authentication.dto.TelegramResendResponse
 import kz.innlab.starter.authentication.dto.TelegramStatusResponse
+import kz.innlab.starter.authentication.dto.TelegramVerifyError
 import kz.innlab.starter.authentication.dto.TelegramVerifyResponse
 import kz.innlab.starter.authentication.model.TelegramAuthSession
 import kz.innlab.starter.authentication.model.TelegramSessionStatus
 import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.authentication.repository.TelegramAuthSessionRepository
-import kz.innlab.starter.authentication.dto.IssuedCode
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.user.service.UserService
 import kz.innlab.starter.config.TelegramAuthProperties
-import kz.innlab.starter.shared.util.normalizeToE164
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.stereotype.Service
@@ -21,6 +20,11 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
+/**
+ * Telegram login from the site's side: opening a session ([initSession], limited per address),
+ * its status, checking the code the bot sent and issuing tokens ([verifyCode]), resending the code.
+ * The bot's side of the dialog is [TelegramBotConversation].
+ */
 @Service
 @ConditionalOnProperty(name = ["app.auth.telegram.enabled"], havingValue = "true")
 class TelegramAuthService(
@@ -31,7 +35,13 @@ class TelegramAuthService(
     private val verificationCodeService: VerificationCodeService,
     private val afterCommitRunner: AfterCommitRunner,
     private val messages: TelegramBotMessages,
-    private val telegramProperties: TelegramAuthProperties
+    private val telegramProperties: TelegramAuthProperties,
+    private val authMessages: TelegramAuthMessages = DefaultTelegramAuthMessages(),
+    // Only for the deprecated handleWebhook* delegates below.
+    private val botConversation: TelegramBotConversation = TelegramBotConversation(
+        sessionRepository, telegramBotService, userService, verificationCodeService,
+        afterCommitRunner, messages, telegramProperties
+    )
 ) {
 
 
@@ -66,170 +76,53 @@ class TelegramAuthService(
         )
     }
 
+    // The bot dialog moved to TelegramBotConversation. These stay for one release because a consumer
+    // may call them directly; @Transactional keeps them transactional when the conversation they
+    // reach is not a Spring proxy (a TelegramAuthService built by hand without one).
+
+    @Deprecated(
+        "The bot dialog is TelegramBotConversation; to be removed in the next release.",
+        ReplaceWith("telegramBotConversation.handleWebhookStart(sessionId, telegramUserId, telegramUsername, chatId)")
+    )
     @Transactional
-    fun handleWebhookStart(sessionId: String, telegramUserId: Long, telegramUsername: String?, chatId: Long) {
-        val session = sessionRepository.findBySessionId(sessionId) ?: return
-        if (session.status != TelegramSessionStatus.PENDING) return
-        if (session.expiresAt <= Instant.now()) {
-            session.status = TelegramSessionStatus.EXPIRED
-            sessionRepository.save(session)
-            // Telegram API calls are deferred to after commit so the HTTP round-trip never holds
-            // the DB transaction open (and never fires for rolled-back state).
-            afterCommitRunner.run {
-                telegramBotService.sendMessage(chatId, messages.sessionExpired())
-            }
-            return
-        }
+    fun handleWebhookStart(sessionId: String, telegramUserId: Long, telegramUsername: String?, chatId: Long) =
+        botConversation.handleWebhookStart(sessionId, telegramUserId, telegramUsername, chatId)
 
-        val oneHourAgo = Instant.now().minusSeconds(3600)
-        val telegramSessionCount = sessionRepository.countByTelegramUserIdAndCreatedAtAfter(telegramUserId, oneHourAgo)
-        if (telegramSessionCount >= telegramProperties.maxSessionsPerTelegramUserPerHour) {
-            afterCommitRunner.run {
-                telegramBotService.sendMessage(chatId, messages.tooManyRequests())
-            }
-            return
-        }
-
-        val needsPhone = telegramProperties.requirePhone && !userService.telegramUserHasPhone(telegramUserId)
-        // A refused code leaves the session untouched: the user may /start it again later.
-        val issued = if (needsPhone) null else issueCode(session, telegramUserId, chatId, withContactButton = false) ?: return
-
-        session.telegramUserId = telegramUserId
-        session.telegramUsername = telegramUsername
-        session.telegramChatId = chatId
-
-        if (issued == null) {
-            session.status = TelegramSessionStatus.PHONE_REQUESTED
-            sessionRepository.save(session)
-            afterCommitRunner.run {
-                telegramBotService.requestContact(chatId, messages.phoneRequest(), messages.phoneButton())
-            }
-            return
-        }
-
-        sendCode(session, issued, chatId, removeKeyboard = false)
-    }
-
-    /**
-     * The user shared a contact in the bot. A contact message carries no session id, so the
-     * session is the sender's latest one waiting for a phone.
-     */
+    @Deprecated(
+        "The bot dialog is TelegramBotConversation; to be removed in the next release.",
+        ReplaceWith("telegramBotConversation.handleWebhookContact(telegramUserId, chatId, contactUserId, rawPhone)")
+    )
     @Transactional
-    fun handleWebhookContact(telegramUserId: Long, chatId: Long, contactUserId: Long?, rawPhone: String?) {
-        val session = sessionRepository.findFirstByTelegramUserIdAndStatusOrderByCreatedAtDesc(
-            telegramUserId, TelegramSessionStatus.PHONE_REQUESTED
-        )
-        if (session == null) {
-            afterCommitRunner.run { telegramBotService.sendMessageRemovingKeyboard(chatId, messages.welcome()) }
-            return
-        }
-        if (session.expiresAt <= Instant.now()) {
-            session.status = TelegramSessionStatus.EXPIRED
-            sessionRepository.save(session)
-            afterCommitRunner.run { telegramBotService.sendMessageRemovingKeyboard(chatId, messages.sessionExpired()) }
-            return
-        }
+    fun handleWebhookContact(telegramUserId: Long, chatId: Long, contactUserId: Long?, rawPhone: String?) =
+        botConversation.handleWebhookContact(telegramUserId, chatId, contactUserId, rawPhone)
 
-        // Only the sender's own contact is verified by Telegram; a forwarded one is anybody's.
-        val phone = if (contactUserId == telegramUserId) rawPhone?.let(::toE164OrNull) else null
-        if (phone == null) {
-            afterCommitRunner.run {
-                telegramBotService.requestContact(chatId, messages.phoneRejected(), messages.phoneButton())
-            }
-            return
-        }
-
-        val issued = issueCode(session, telegramUserId, chatId, withContactButton = true) ?: return
-        session.phone = phone
-        sendCode(session, issued, chatId, removeKeyboard = true)
-    }
-
-    /** Any other message. While a phone is awaited the button is offered again. */
+    @Deprecated(
+        "The bot dialog is TelegramBotConversation; to be removed in the next release.",
+        ReplaceWith("telegramBotConversation.handleWebhookText(telegramUserId, chatId)")
+    )
     @Transactional(readOnly = true)
-    fun handleWebhookText(telegramUserId: Long, chatId: Long) {
-        val waiting = sessionRepository.findFirstByTelegramUserIdAndStatusOrderByCreatedAtDesc(
-            telegramUserId, TelegramSessionStatus.PHONE_REQUESTED
-        )
-        afterCommitRunner.run {
-            if (waiting != null && waiting.expiresAt > Instant.now()) {
-                telegramBotService.requestContact(chatId, messages.phoneRequest(), messages.phoneButton())
-            } else {
-                telegramBotService.sendMessage(chatId, messages.welcome())
-            }
-        }
-    }
+    fun handleWebhookText(telegramUserId: Long, chatId: Long) =
+        botConversation.handleWebhookText(telegramUserId, chatId)
 
-    /**
-     * Issues the login code of a webhook-started flow, or tells the user in the bot that no code can
-     * be sent now and returns null. The send counts against the limit of the address that opened
-     * the session — the webhook's HTTP client is Telegram, shared by every user.
-     */
-    private fun issueCode(
-        session: TelegramAuthSession,
-        telegramUserId: Long,
-        chatId: Long,
-        withContactButton: Boolean
-    ): IssuedCode? = try {
-        verificationCodeService.createCodeForClient(
-            telegramUserId.toString(), VerificationPurpose.TELEGRAM_LOGIN, session.ipAddress
-        )
-    } catch (e: VerificationCodeService.CodeCooldownException) {
-        refuseInBot(chatId, withContactButton)
-    } catch (e: RateLimitExceededException) {
-        refuseInBot(chatId, withContactButton)
-    }
+    @Deprecated(
+        "The bot dialog is TelegramBotConversation; to be removed in the next release.",
+        ReplaceWith("telegramBotConversation.handleWebhookDefault(chatId)")
+    )
+    fun handleWebhookDefault(chatId: Long) = botConversation.handleWebhookDefault(chatId)
 
-    private fun refuseInBot(chatId: Long, withContactButton: Boolean): IssuedCode? {
-        afterCommitRunner.run {
-            if (withContactButton) {
-                telegramBotService.requestContact(chatId, messages.tooManyRequests(), messages.phoneButton())
-            } else {
-                telegramBotService.sendMessage(chatId, messages.tooManyRequests())
-            }
-        }
-        return null
-    }
-
-    private fun sendCode(session: TelegramAuthSession, issued: IssuedCode, chatId: Long, removeKeyboard: Boolean) {
-        session.verificationId = issued.verificationId
-        session.codeSentAt = Instant.now()
-        session.status = TelegramSessionStatus.CODE_SENT
-        sessionRepository.save(session)
-
-        val text = messages.verificationCode(issued.code, telegramProperties.sessionTtlSeconds / 60)
-        afterCommitRunner.run {
-            if (removeKeyboard) telegramBotService.sendMessageRemovingKeyboard(chatId, text)
-            else telegramBotService.sendMessage(chatId, text)
-        }
-    }
-
-    /** Telegram sends the number without the '+' (and sometimes with it). */
-    private fun toE164OrNull(raw: String): String? {
-        val trimmed = raw.trim()
-        return runCatching { normalizeToE164(if (trimmed.startsWith("+")) trimmed else "+$trimmed") }.getOrNull()
-    }
-
-    fun handleWebhookDefault(chatId: Long) {
-        telegramBotService.sendMessage(
-            chatId,
-            messages.welcome()
-        )
-    }
-
-    fun handleWebhookHelp(chatId: Long) {
-        telegramBotService.sendMessage(
-            chatId,
-            messages.help()
-        )
-    }
+    @Deprecated(
+        "The bot dialog is TelegramBotConversation; to be removed in the next release.",
+        ReplaceWith("telegramBotConversation.handleWebhookHelp(chatId)")
+    )
+    fun handleWebhookHelp(chatId: Long) = botConversation.handleWebhookHelp(chatId)
 
     @Transactional
     fun verifyCode(sessionId: String, code: String): TelegramVerifyResponse {
         val session = sessionRepository.findBySessionId(sessionId)
             ?: return TelegramVerifyResponse(
                 verified = false,
-                error = "INVALID_SESSION",
-                message = "Сессия табылмады."
+                error = TelegramVerifyError.INVALID_SESSION,
+                message = authMessages.verifyError(TelegramVerifyError.INVALID_SESSION)
             )
 
         if (session.status == TelegramSessionStatus.EXPIRED || session.expiresAt <= Instant.now()) {
@@ -237,16 +130,16 @@ class TelegramAuthService(
             sessionRepository.save(session)
             return TelegramVerifyResponse(
                 verified = false,
-                error = "SESSION_EXPIRED",
-                message = "Сессия мерзімі өтіп кетті. Жаңадан бастаңыз."
+                error = TelegramVerifyError.SESSION_EXPIRED,
+                message = authMessages.verifyError(TelegramVerifyError.SESSION_EXPIRED)
             )
         }
 
         if (session.status == TelegramSessionStatus.VERIFIED) {
             return TelegramVerifyResponse(
                 verified = false,
-                error = "ALREADY_VERIFIED",
-                message = "Бұл сессия бұрыннан расталған."
+                error = TelegramVerifyError.ALREADY_VERIFIED,
+                message = authMessages.verifyError(TelegramVerifyError.ALREADY_VERIFIED)
             )
         }
 
@@ -274,9 +167,9 @@ class TelegramAuthService(
                 // Null: the code is used, expired or replaced by a newer session of this user.
                 TelegramVerifyResponse(
                     verified = false,
-                    error = "INVALID_CODE",
+                    error = TelegramVerifyError.INVALID_CODE,
                     attemptsLeft = attemptsLeft,
-                    message = "Код дұрыс емес. Қайтадан енгізіп көріңіз."
+                    message = authMessages.verifyError(TelegramVerifyError.INVALID_CODE)
                 )
             }
         }
@@ -302,14 +195,14 @@ class TelegramAuthService(
 
     private fun codeNotSent() = TelegramVerifyResponse(
         verified = false,
-        error = "CODE_NOT_SENT",
-        message = "Алдымен Telegram ботқа /start жіберіңіз."
+        error = TelegramVerifyError.CODE_NOT_SENT,
+        message = authMessages.verifyError(TelegramVerifyError.CODE_NOT_SENT)
     )
 
     private fun maxAttempts() = TelegramVerifyResponse(
         verified = false,
-        error = "MAX_ATTEMPTS",
-        message = "Әрекеттер саны таусылды. Жаңа код сұраңыз."
+        error = TelegramVerifyError.MAX_ATTEMPTS,
+        message = authMessages.verifyError(TelegramVerifyError.MAX_ATTEMPTS)
     )
 
     @Transactional
@@ -370,7 +263,7 @@ class TelegramAuthService(
             sent = true,
             // VerificationCodeService allows one code a minute per user whatever the session allows.
             cooldown = maxOf(telegramProperties.resendCooldownSeconds, issued.retryAfterSeconds),
-            message = "Жаңа код Telegram-ға жіберілді"
+            message = authMessages.codeResent()
         )
     }
 

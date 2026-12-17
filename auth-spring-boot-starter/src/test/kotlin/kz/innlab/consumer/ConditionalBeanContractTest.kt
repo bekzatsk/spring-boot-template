@@ -14,6 +14,7 @@ import kz.innlab.starter.authentication.service.GoogleOAuth2Service
 import kz.innlab.starter.authentication.service.LocalAuthService
 import kz.innlab.starter.authentication.service.PhoneOtpService
 import kz.innlab.starter.authentication.service.TelegramAuthService
+import kz.innlab.starter.authentication.service.TelegramBotConversation
 import kz.innlab.starter.authentication.service.TelegramGatewayReportService
 import kz.innlab.starter.authentication.service.TelegramGatewayService
 import kz.innlab.starter.config.AuthorizationRulesCustomizer
@@ -81,10 +82,12 @@ class ConditionalBeanContractTest {
         consumerContextRunner("app.auth.telegram.enabled=true")
             .run {
                 assertThat(it).hasSingleBean(TelegramAuthService::class.java)
+                assertThat(it).hasSingleBean(TelegramBotConversation::class.java)
                 assertThat(it).hasSingleBean(TelegramAuthController::class.java)
             }
         consumerContextRunner("app.auth.telegram.enabled=false").run {
             assertThat(it).doesNotHaveBean(TelegramAuthService::class.java)
+            assertThat(it).doesNotHaveBean(TelegramBotConversation::class.java)
             assertThat(it).doesNotHaveBean(TelegramAuthController::class.java)
         }
     }
