@@ -149,6 +149,12 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   limits key on the same addresses as before. Constructor changes: `VerificationCodeService`
   (`ClientAddressResolver` at the end), `TelegramAuthController` (`ClientAddressResolver` before
   `TelegramAuthProperties`).
+- The traits of a verification purpose live on its `VerificationPurpose` entry: `identifierKind`
+  (`IdentifierKind.EMAIL` / `PHONE` / `USER_ID` — email identifiers are compared without case),
+  `shortLived`, `codeSettings` (which `app.auth.*` group gives the code length, dev code and limits)
+  and `phoneFrom(record)`. `VerificationCodeService` and `TelegramGatewayReportService` no longer
+  list purposes in `when` chains, so a new purpose is one enum entry. Codes, lifetimes, attempt
+  limits and dev codes of the existing purposes are unchanged.
 
 ### Deprecated
 
