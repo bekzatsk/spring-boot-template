@@ -1,6 +1,6 @@
 # Installation Guide
 
-> ## ⛔ Do not use 0.1.0 — use 0.1.9
+> ## ⛔ Do not use 0.1.0 — use 0.2.0
 >
 > **0.1.0 ships with cookie authentication dead.** `AuthCookieWriter` is not registered by the
 > auto-configuration, and every component injects it optionally, so the application starts clean,
@@ -8,10 +8,10 @@
 > effect in that release, whatever you set it through (yaml, env, `SPRING_APPLICATION_JSON`).
 >
 > 0.1.0 stays on Maven Central because Central is immutable; treat it as withdrawn. Version 0.1.1
-> fixed cookie authentication; current **0.1.9** contains that fix plus Spring Boot 4.2.0,
+> fixed cookie authentication; current **0.2.0** contains that fix plus Spring Boot 4.2.0,
 > Java 25, Kotlin 2.4.21 and configurable email/phone OTP. 0.1.4–0.1.6 are security releases
 > with breaking changes and migrations V14–V16; read their CHANGELOG.md entries before upgrading.
-> **0.1.4 and earlier carry `application-dev.yaml` (fixed `123456` codes) inside the jar** — use 0.1.9.
+> **0.1.4 and earlier carry `application-dev.yaml` (fixed `123456` codes) inside the jar** — use 0.2.0.
 > The 0.0.x upgrade steps below still apply.
 >
 > Check your deployment with:
@@ -59,6 +59,18 @@
 >
 > Rate limiting is in-memory, so limits apply **per instance**. Declare a `RateLimiter` bean
 > backed by a shared store for a clustered deployment.
+
+> ## ⚠ Upgrading from 0.1.x to 0.2.0
+>
+> **Notification is a separate artifact.** `kz.innlab:auth-spring-boot-starter` keeps
+> authentication, users, roles, the admin API and every Flyway migration. Push, topics,
+> notification preferences and history, `/api/v1/notifications/**`, `/api/v1/mail/**`, the IMAP
+> inbox and `mail_history` moved to `kz.innlab:notification-spring-boot-starter` — add it (same
+> version) if you use any of them; see §2. Without it, code emails go through the core's
+> `SmtpEmailService` when `app.mail.enabled=true` and `spring-boot-starter-mail` (now optional in
+> the core) is on your classpath. The notification tables stay in the `auth` schema either way.
+> Properties and bean names are unchanged; a few classes changed package. Full list:
+> [CHANGELOG.md](CHANGELOG.md#upgrading-from-01x).
 
 > ## ⚠ Upgrading to 0.1.4 – 0.1.9
 >
@@ -174,8 +186,15 @@
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>auth-spring-boot-starter</artifactId>
-            <version>0.1.9</version>
+            <version>0.2.0</version>
         </dependency>
+        <!-- Только если нужны push, топики, preferences или почтовый API / IMAP (та же версия).
+        <dependency>
+            <groupId>kz.innlab</groupId>
+            <artifactId>notification-spring-boot-starter</artifactId>
+            <version>0.2.0</version>
+        </dependency>
+        -->
 
         <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
@@ -424,7 +443,7 @@ fun main(args: Array<String>) {
 # 1) Поднять Postgres
 docker compose up -d postgres
 
-# 2) Поставить starter в локальный ~/.m2 (если ещё не делал)
+# 2) Поставить starter-ы в локальный ~/.m2 (если ещё не делал) — parent pom и оба модуля
 cd /path/to/auth-starter && ./mvnw clean install -DskipTests
 
 # 3) Запустить
@@ -439,7 +458,7 @@ cd /path/to/{projectName}/backend && ./mvnw spring-boot:run
 
 ## 1. Publish Starter
 
-> **Текущая версия starter:** `kz.innlab:auth-spring-boot-starter:0.1.9`.
+> **Текущая версия:** `0.2.0` — `kz.innlab:auth-spring-boot-starter` и `kz.innlab:notification-spring-boot-starter` (публикуются вместе, с parent pom `kz.innlab:auth-spring-boot-starter-parent`).
 > Если ты **используешь** starter — переходи к §2. Эта секция нужна только если ты **форкнул** его и публикуешь свой вариант.
 
 ### Option A: Maven Central (canonical, no extra config for consumers)
@@ -478,9 +497,12 @@ cd /path/to/{projectName}/backend && ./mvnw spring-boot:run
    </settings>
    ```
 
-4. **Bump version** в `pom.xml` (no `-SNAPSHOT` — Maven Central rejects snapshots).
+4. **Bump version** в parent `pom.xml` и во всех модулях (no `-SNAPSHOT` — Maven Central rejects snapshots):
+   ```bash
+   ./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false
+   ```
 
-5. **Deploy** (JDK 25 required; Kotlin 2.4.21):
+5. **Deploy** из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: parent pom, `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; `demo-app` не публикуется. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
    ```bash
    export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
    ./mvnw clean deploy -P release -DskipTests
@@ -502,7 +524,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-Artifact goes to `~/.m2/repository`. Works only on your machine.
+Parent pom and both starters go to `~/.m2/repository` (at the version in `pom.xml`, `0.2.0-SNAPSHOT` on `master`). Works only on your machine.
 
 ### Option C: GitHub Packages
 
@@ -589,12 +611,32 @@ Artifact goes to `~/.m2/repository`. Works only on your machine.
 
 ### Maven
 
-**pom.xml — dependency (Maven Central, no extra `<repositories>` needed):**
+Два артефакта, одна версия:
+
+| Артефакт | Когда нужен |
+|----------|-------------|
+| `kz.innlab:auth-spring-boot-starter` | Всегда: аутентификация, пользователи, роли, admin API, одноразовые коды, все миграции Flyway |
+| `kz.innlab:notification-spring-boot-starter` | Только если нужны push (Firebase), топики, preferences/история уведомлений, `/api/v1/mail` (отправка, IMAP-ящик, `mail_history`). Тянет ядро сам |
+
+Без второго ядро работает само: коды по email шлёт `SmtpEmailService` при `app.mail.enabled=true` и `spring-boot-starter-mail` в classpath (в ядре он optional — добавь явно), иначе консольная заглушка. Таблицы уведомлений создают миграции ядра в любом случае — это ожидаемо.
+
+**pom.xml — dependencies (Maven Central, no extra `<repositories>` needed):**
 ```xml
 <dependency>
     <groupId>kz.innlab</groupId>
     <artifactId>auth-spring-boot-starter</artifactId>
-    <version>0.1.9</version>
+    <version>0.2.0</version>
+</dependency>
+<!-- Только для push / почтового API -->
+<dependency>
+    <groupId>kz.innlab</groupId>
+    <artifactId>notification-spring-boot-starter</artifactId>
+    <version>0.2.0</version>
+</dependency>
+<!-- Только для кодов по SMTP без notification-модуля -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-mail</artifactId>
 </dependency>
 ```
 
@@ -634,7 +676,8 @@ repositories {
 }
 
 dependencies {
-    implementation("kz.innlab:auth-spring-boot-starter:0.1.9")
+    implementation("kz.innlab:auth-spring-boot-starter:0.2.0")
+    implementation("kz.innlab:notification-spring-boot-starter:0.2.0") // только для push / почтового API
 }
 ```
 
@@ -657,7 +700,8 @@ repositories {
 }
 
 dependencies {
-    implementation 'kz.innlab:auth-spring-boot-starter:0.1.9'
+    implementation 'kz.innlab:auth-spring-boot-starter:0.2.0'
+    implementation 'kz.innlab:notification-spring-boot-starter:0.2.0' // только для push / почтового API
 }
 ```
 
@@ -948,7 +992,7 @@ keytool -genkey -alias jwt -keyalg RSA -keysize 2048 \
   -keystore jwt.p12 -storetype PKCS12 -validity 3650
 ```
 
-### Firebase
+### Firebase (`notification-spring-boot-starter`)
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -1086,7 +1130,7 @@ export TWILIO_SMS_FROM=+14155551234
 |----------|------|---------|-------------|
 | `app.cors.allowed-origins` | list | localhost | Allowed CORS origins |
 
-### Notifications
+### Notifications (`notification-spring-boot-starter`)
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -1177,7 +1221,7 @@ The default implementations use `@ConditionalOnMissingBean`, so your beans take 
 
 ## 5.1 Использование `MailService` из downstream-кода
 
-Starter регистрирует bean `MailService` через auto-config. Любой `@Service` / `@Component` в твоём проекте может его инжектить — конкретная реализация выбирается из конфига (см. §4 → "Приоритет backend'ов").
+`MailService` — из `notification-spring-boot-starter`: без этой зависимости bean-а нет. Его auto-config (`NotificationAutoConfiguration`) регистрирует bean `MailService`. Любой `@Service` / `@Component` в твоём проекте может его инжектить — конкретная реализация выбирается из конфига (см. §4 → "Приоритет backend'ов").
 
 ### Интерфейсы
 
@@ -1341,7 +1385,7 @@ spring:
 
 Auth-starter поднимает **отдельный** `Flyway`-bean (`authFlyway`) на `classpath:db/migration-auth` (schema `auth`) — не нужно прописывать его в свой `locations`. Не клади свои миграции в `db/migration-auth` и наоборот.
 
-Migrations V1–V16. Never edit a starter migration in your database history: a changed checksum stops Flyway. Tables created by starter (schema `auth`): `users`, `user_providers`, `user_provider_ids`, `user_roles`, `user_required_actions`, `refresh_tokens`, `verification_codes`, `telegram_auth_sessions`, `device_tokens`, `notification_history`, `notification_topics`, `notification_preferences`, `mail_history`, `admin_audit_log`.
+Migrations V1–V20, all in `auth-spring-boot-starter`. Never edit a starter migration in your database history: a changed checksum stops Flyway. Tables created by starter (schema `auth`): `users`, `user_providers`, `user_provider_ids`, `user_roles`, `user_required_actions`, `roles`, `refresh_tokens`, `verification_codes`, `telegram_auth_sessions`, `device_tokens`, `notification_history`, `notification_topics`, `notification_preferences`, `mail_history`, `admin_audit_log`. The notification tables are created by the core's migrations, so they exist even without `notification-spring-boot-starter` — that is expected.
 
 ---
 
