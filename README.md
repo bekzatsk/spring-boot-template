@@ -391,8 +391,9 @@ under its `name`; one named `sms` or `whatsapp` replaces the built-in one.
 ### Adding Your Own Secured Endpoints
 
 The starter configures Spring Security with JWT. Your endpoints are secured by default. To allow
-public access to specific paths, list them in `app.auth.security.public-paths` — admin rules are
-evaluated first, so an entry such as `/api/**` cannot open the admin endpoints. For anything more
+public access to specific paths, list them in `app.auth.security.public-paths` — admin rules and
+`AuthorizationRulesCustomizer` rules are evaluated first, so an entry such as `/api/**` cannot open
+the admin endpoints. For anything more
 elaborate, define your own `SecurityFilterChain` bean:
 
 ```kotlin
@@ -409,6 +410,34 @@ class MySecurityConfig {
     }
 }
 ```
+
+### Admin-Only Paths: `AuthorizationRulesCustomizer`
+
+To add URL rules to the starter's own filter chain — typically admin-only paths that a broad
+`public-paths` entry must not open — declare an `AuthorizationRulesCustomizer` bean. It receives
+the Kotlin `authorizeHttpRequests` DSL:
+
+```kotlin
+@Bean
+fun reportRules() = AuthorizationRulesCustomizer { rules ->
+    rules.authorize("/api/v1/reports/**", rules.hasRole("ADMIN"))
+}
+```
+
+Rules are applied in this order, and the first match wins:
+
+1. `OPTIONS /**` permitted (CORS preflight);
+2. the starter's admin rules (`/api/v1/admin/**`);
+3. every `AuthorizationRulesCustomizer` bean, in `@Order` order;
+4. every `permitAll`: API docs (when public), `/api/v1/auth/**`, the Telegram endpoints,
+   `app.auth.security.public-paths`;
+5. the rest of `/api/**` authenticated, `/actuator/health` public, other actuator endpoints admin-only,
+   everything else authenticated.
+
+The notification module registers its own customizer, `notificationAuthorizationRules`, which
+keeps `/api/v1/notifications/send/topic`, `/api/v1/mail/inbox/**` and `/api/v1/mail/send/**`
+admin-only. Keep a `@PreAuthorize` on admin handlers as well: the chain can be switched off with
+`app.auth.security.enabled=false`.
 
 To access the current user in your controllers:
 

@@ -18,12 +18,24 @@ starter.
 - `CoreDefaultsAutoConfiguration`, a second auto-configuration ordered after
   `AuthAutoConfiguration`, which declares the defaults above together with `consoleEmailService`
   and `verificationEmailMessages`.
+- `AuthorizationRulesCustomizer`: a bean of this type adds URL rules to the starter's filter chain.
+  Customizers run after the core's admin rules and before every `permitAll`, including
+  `app.auth.security.public-paths`, so a broad public path cannot open what they protect.
+- `NotificationAuthorizationRules` (bean `notificationAuthorizationRules`): the admin-only rules for
+  `/api/v1/notifications/send/topic`, `/api/v1/mail/inbox/**` and `/api/v1/mail/send/**`, moved
+  out of `SecurityConfig`. Same paths, same order relative to the public paths.
+- `NotificationProductionSafetyCheck` (bean `notificationProductionSafetyCheck`, production
+  profiles only): the console `MailService` check moved out of `ProductionSafetyConfig`. Same keys
+  (`app.security.console-fallbacks.allow-mail`, `app.security.allow-console-fallbacks`) and message.
 
 ### Changed
 
 - `ConsoleEmailService` moved from `kz.innlab.starter.notification.service` to
   `kz.innlab.starter.authentication.service`; update the import if you reference the class. Bean
   names are unchanged.
+- `SecurityConfig` and `ProductionSafetyConfig` no longer reference the notification module. A
+  production start with console mail fallbacks now reports the mail problem in a separate failure
+  from the core's problems (SMS, verification email, dev codes and the rest).
 
 ## 0.1.9 — 2026-12-06
 
