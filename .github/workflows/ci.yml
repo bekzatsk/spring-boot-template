@@ -31,7 +31,7 @@ jobs:
         run: ./mvnw -B --no-transfer-progress verify
 
       # application*.yaml configure demo-app only. Shipped in a starter jar they load into
-      # consumers, dev-code overrides included. The same check runs in release.yml.
+      # consumers, dev-code overrides included. The same check runs in the release pipeline (.flux-ci.yml).
       - name: Fail if a starter jar ships application configuration or key material
         run: scripts/ci/check-starter-jars.sh
 

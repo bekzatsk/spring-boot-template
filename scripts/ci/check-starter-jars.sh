@@ -5,7 +5,7 @@
 #
 # application*.yaml configure demo-app only. Shipped in a starter jar they load into consumers,
 # dev-code overrides included. Checked in both published jars (not -sources, -javadoc or the
-# core's -tests jar of shared test utilities). Used by ci.yml and release.yml.
+# core's -tests jar of shared test utilities). Used by ci.yml and the Flux release pipeline (.flux-ci.yml).
 set -euo pipefail
 
 for module in auth-spring-boot-starter notification-spring-boot-starter; do
