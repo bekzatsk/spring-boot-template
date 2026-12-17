@@ -901,24 +901,31 @@ message and the details stay in the server log.
 
 ## Publishing (Maintainers)
 
-Releases go to **Maven Central** from Flux CI: after the version bump is merged into `master`,
-Flux → CI/CD → **Run pipeline** on `master` with the variable KEY `RELEASE_VERSION`, value `X.Y.Z`
-runs `.flux-ci.yml` (version check, dry-run staging, then **deploy** with tests, GPG signing and
-upload through the `release` profile — it starts by itself once both checks are green, no Play).
-A run with the right version therefore uploads to Central. Full steps, the protected Flux variables and the manual fallback:
-[DEPLOY_MVN.md](DEPLOY_MVN.md). Flux has no tag pipelines: tag the release by hand after publishing.
+Releases go to **Maven Central** from Flux CI, without a version-bump PR: `master` always holds
+the next release as `X.Y.Z-SNAPSHOT` in the `revision` property of the parent `pom.xml` (the only
+place the version is written; CI-friendly `${revision}` in every module) and a `## X.Y.Z` section in
+`CHANGELOG.md`. Flux → CI/CD → **Run pipeline** on `master`, **without variables**, runs
+`.flux-ci.yml`: `check` releases `X.Y.Z` (the pom version without `-SNAPSHOT`) and fails if it is
+already on Central, then a dry-run staging, then **deploy** with tests, GPG signing and upload
+through the `release` profile, built with `-Drevision=X.Y.Z` — it starts by itself once both checks
+are green, no Play. A Run pipeline on `master` therefore uploads to Central. Full steps, the
+protected Flux variables and the manual fallback: [DEPLOY_MVN.md](DEPLOY_MVN.md). Flux has no tag
+pipelines and the pipeline pushes nothing: after publishing, tag the release and open the next
+version by hand.
 
 ```bash
-git tag v0.X.Y && git push origin v0.X.Y   # after the deployment is published on Central
+git tag v0.X.Y <deployed commit> && git push origin v0.X.Y   # after the deployment is published on Central
+# then a PR into master: <revision> → the next -SNAPSHOT, a new CHANGELOG.md section, snippets at 0.X.Y
 ```
 
 The deployment stops at VALIDATED and is published by hand at
 https://central.sonatype.com/publishing/deployments. Central is immutable: a published version can
 never be replaced, and a migration that shipped must never be edited. One deployment carries the
 two starters; since 0.2.1 their poms are flattened (no `<parent>`, every dependency versioned) and
-the parent pom is not published. `demo-app` is never published. Bump the version in the parent and
-every module pom (`./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false`), this README and
-`INSTALL_INSTRUCTION.md`, and add a `CHANGELOG.md` entry first.
+the parent pom is not published. `demo-app` is never published. The version changes only in
+`<revision>` of the parent `pom.xml` (never `versions:set`); the dependency snippets in this README
+and `INSTALL_INSTRUCTION.md` move to a version once it is released, in the same PR that raises
+`revision`.
 
 ---
 

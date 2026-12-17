@@ -15,12 +15,19 @@ Release-only changes: the code and the API of both starters are the same as in 0
   kept, `notification-spring-boot-starter` depending on the core at its exact version.
 - **The Central bundle check** (`scripts/ci/check-staged-bundle.sh`) expects exactly the core and
   notification, and fails on a pom with `<parent>` or a dependency without `<version>`.
-- **Flux release pipeline** (`.flux-ci.yml`): the version comes from the Run pipeline variable
-  `RELEASE_VERSION` (no `spec:inputs`, which the form does not show; `check` refuses an empty value);
-  `deploy` starts by itself once `check` and `stage` are green — no Play, no confirmation; the
+- **Flux release pipeline** (`.flux-ci.yml`): no `spec:inputs` (the Run pipeline form does not
+  show them); `deploy` starts by itself once `check` and `stage` are green — no Play, no confirmation; the
   deployment still stops at VALIDATED and Publish on Central stays manual; the pipeline name no
   longer shows `0.0.0`; the Surefire reports artifact (`*/target/surefire-reports/**`) now finds the
   files.
+- **Release without a version-bump PR.** The version is written once, in the `revision` property of
+  the parent pom (CI-friendly `${revision}` in every module; the installed parent and `demo-app`
+  poms get it resolved by `flatten-maven-plugin`). `master` holds the next release as
+  `X.Y.Z-SNAPSHOT`; Run pipeline takes no variables: `check` releases the pom version without
+  `-SNAPSHOT`, fails if it is already on Maven Central, if `CHANGELOG.md` has no `## X.Y.Z` or if a
+  `RELEASE_VERSION` passed anyway differs, and hands the version to `stage` and `deploy` (dotenv),
+  which build with `-Drevision=X.Y.Z`. The bundle check also rejects poms with `${revision}` or
+  `-SNAPSHOT`. After publishing: tag by hand, then a PR raising `revision` to the next `-SNAPSHOT`.
 
 ## 0.2.0 — 2026-12-17
 
