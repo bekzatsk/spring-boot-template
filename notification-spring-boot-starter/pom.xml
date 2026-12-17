@@ -23,6 +23,19 @@
 			<artifactId>firebase-admin</artifactId>
 		</dependency>
 
+		<!-- guava (via firebase-admin) and org.json (via the core's twilio) declared directly, so the
+		     fixed versions pinned in the parent reach consumers (see the core's pom): firebase-admin's
+		     own guava sits nearer to a consumer than the core's direct one and would win; org.json is
+		     declared too so this pom does not rely on the core's declaration. -->
+		<dependency>
+			<groupId>com.google.guava</groupId>
+			<artifactId>guava</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.json</groupId>
+			<artifactId>json</artifactId>
+		</dependency>
+
 		<!-- Email sending via SMTP; optional in the core, required here -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

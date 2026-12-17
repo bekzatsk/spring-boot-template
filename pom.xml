@@ -88,7 +88,9 @@
 			     Declared before the BOM import so they take precedence over it.
 			     guava (via google-api-client): GHSA-xxph-c9ww-hj94, fixed in 33.7.2.
 			     org.json (via twilio): GHSA-ghc9-756g-vrcv, fixed in 20260719.
-			     Drop each pin once the library that brings it in ships the fix itself. -->
+			     The starters declare both as direct dependencies, so the flattened poms carry these
+			     versions to consumers. Drop each pin (and those declarations) once the library that
+			     brings it in ships the fix itself. -->
 			<dependency>
 				<groupId>com.google.guava</groupId>
 				<artifactId>guava</artifactId>
