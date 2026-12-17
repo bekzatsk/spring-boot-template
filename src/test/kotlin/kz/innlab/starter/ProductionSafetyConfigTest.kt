@@ -5,6 +5,7 @@ import kz.innlab.starter.authentication.service.ConsoleTelegramBotService
 import kz.innlab.starter.authentication.service.ConsoleSmsService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmsService
+import kz.innlab.starter.autoconfigure.NotificationProductionSafetyConfiguration
 import kz.innlab.starter.config.ProductionSafetyConfig
 import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.notification.service.ConsoleMailService
@@ -210,7 +211,10 @@ class ProductionSafetyConfigTest {
     /** Console fallback on the named channels, real providers everywhere else. */
     private fun runnerWithConsole(vararg channels: Channel) = ApplicationContextRunner()
         .withInitializer { it.environment.setActiveProfiles("prod") }
-        .withUserConfiguration(ProductionSafetyConfig::class.java)
+        .withUserConfiguration(
+            ProductionSafetyConfig::class.java,
+            NotificationProductionSafetyConfiguration::class.java
+        )
         .withPropertyValues(
             "app.security.jwt.issuer=https://auth.example.test",
             "app.security.jwt.audience=example-api"
@@ -246,12 +250,76 @@ class ProductionSafetyConfigTest {
     }
 
     @Test
-    fun `refuses to start when the console mail fallbacks are serving traffic`() {
-        runnerWithConsole(Channel.EMAIL, Channel.MAIL).run { context ->
+    fun `refuses to start when the console email fallback is serving traffic`() {
+        runnerWithConsole(Channel.EMAIL).run { context ->
             assertThat(context).hasFailed()
             assertThat(context.startupFailure).hasStackTraceContaining("EmailService is the console fallback")
-            assertThat(context.startupFailure).hasStackTraceContaining("MailService is the console fallback")
         }
+    }
+
+    @Test
+    fun `refuses to start when the console mail fallback is serving traffic`() {
+        runnerWithConsole(Channel.MAIL).run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).hasStackTraceContaining("MailService is the console fallback")
+            assertThat(context.startupFailure).hasStackTraceContaining(
+                "Refusing to start under a production profile (app.security.production-profiles)"
+            )
+        }
+    }
+
+    @Test
+    fun `the mail fallback can be waived on its own`() {
+        runnerWithConsole(Channel.MAIL)
+            .withPropertyValues("app.security.console-fallbacks.allow-mail=true")
+            .run { context -> assertThat(context).hasNotFailed() }
+    }
+
+    /** MailService belongs to the notification module; the core guard does not judge it. */
+    @Test
+    fun `the core guard leaves the mail service to the notification module`() {
+        ApplicationContextRunner()
+            .withInitializer { it.environment.setActiveProfiles("prod") }
+            .withUserConfiguration(ProductionSafetyConfig::class.java)
+            .withPropertyValues(
+                "app.security.jwt.issuer=https://auth.example.test",
+                "app.security.jwt.audience=example-api"
+            )
+            .withBean(SmsService::class.java, { RealSmsService() })
+            .withBean(EmailService::class.java, { RealEmailService() })
+            .withBean(MailService::class.java, { ConsoleMailService() })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).doesNotHaveBean("notificationProductionSafetyCheck")
+            }
+    }
+
+    @Test
+    fun `the core guard starts without any MailService`() {
+        ApplicationContextRunner()
+            .withInitializer { it.environment.setActiveProfiles("prod") }
+            .withUserConfiguration(ProductionSafetyConfig::class.java)
+            .withPropertyValues(
+                "app.security.jwt.issuer=https://auth.example.test",
+                "app.security.jwt.audience=example-api"
+            )
+            .withBean(SmsService::class.java, { RealSmsService() })
+            .withBean(EmailService::class.java, { RealEmailService() })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).hasBean("productionSafetyGuard")
+            }
+    }
+
+    @Test
+    fun `the notification check stays off outside production profiles`() {
+        ApplicationContextRunner()
+            .withUserConfiguration(NotificationProductionSafetyConfiguration::class.java)
+            .withBean(MailService::class.java, { ConsoleMailService() })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).doesNotHaveBean("notificationProductionSafetyCheck")
+            }
     }
 
     @Test

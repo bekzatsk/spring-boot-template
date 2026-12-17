@@ -21,10 +21,12 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.UUID
 
 /**
  * Regression tests for the hardening pass: API docs closed by default, roles changes ending
@@ -120,16 +122,42 @@ class SecurityHardeningIntegrationTest {
 }
 
 /** A broad consumer public path must not open the admin-only endpoints. */
-@SpringBootTest(properties = ["app.auth.security.public-paths=/api/**"])
+@SpringBootTest(properties = ["app.auth.security.public-paths=/api/v1/**"])
 @AutoConfigureMockMvc
 class PublicPathsCannotOpenAdminIntegrationTest {
 
     @MockitoBean private lateinit var pushService: PushService
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var tokenService: TokenService
+
+    private val userBearer by lazy {
+        "Bearer ${tokenService.generateAccessToken(UUID.randomUUID(), setOf(Role.USER))}"
+    }
+
+    /**
+     * Requests with an empty body: if a public path let them past the URL rules, bean validation
+     * would answer 400 before the handler's @PreAuthorize is reached.
+     */
+    private val adminOnly = listOf(
+        get("/api/v1/admin/users"),
+        get("/api/v1/mail/inbox"),
+        get("/api/v1/mail/inbox/1"),
+        post("/api/v1/mail/send").contentType(MediaType.APPLICATION_JSON).content("{}"),
+        multipart("/api/v1/mail/send/with-attachments"),
+        post("/api/v1/notifications/send/topic").contentType(MediaType.APPLICATION_JSON).content("{}")
+    )
 
     @Test
-    fun `admin endpoints stay protected under a catch-all public path`() {
-        mockMvc.perform(get("/api/v1/admin/users")).andExpect(status().isUnauthorized)
-        mockMvc.perform(get("/api/v1/mail/inbox")).andExpect(status().isUnauthorized)
+    fun `admin endpoints stay closed to anonymous callers under a catch-all public path`() {
+        adminOnly.forEach { request ->
+            mockMvc.perform(request).andExpect(status().isUnauthorized)
+        }
+    }
+
+    @Test
+    fun `admin endpoints stay closed to plain users under a catch-all public path`() {
+        adminOnly.forEach { request ->
+            mockMvc.perform(request.header("Authorization", userBearer)).andExpect(status().isForbidden)
+        }
     }
 }

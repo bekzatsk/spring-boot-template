@@ -6,8 +6,6 @@ import kz.innlab.starter.authentication.service.TelegramBotService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.authentication.service.SmsService
 import kz.innlab.starter.authentication.service.ConsoleEmailService
-import kz.innlab.starter.notification.service.ConsoleMailService
-import kz.innlab.starter.notification.service.MailService
 import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
@@ -25,17 +23,18 @@ import org.springframework.context.annotation.Conditional
  * - the Telegram Gateway OTP channel is enabled without a token (every send would fail over),
  *   or with a delivery-report `callback-url` that is not `https://`,
  * - a console fallback bean is serving a channel the application actually uses (verification codes
- *   would go to the log instead of to users).
+ *   would go to the log instead of to users): `SmsService` and `EmailService` here; the notification
+ *   module checks its own `MailService` in `NotificationProductionSafetyCheck`.
  *
  * The console-fallback checks are waived per channel through
  * [ConsoleFallbackProperties], because an application typically uses some channels and not others.
- * `app.security.allow-console-fallbacks=true` still waives all three at once and is kept for
+ * `app.security.allow-console-fallbacks=true` still waives all of them at once and is kept for
  * compatibility, but prefer the per-channel switches: a blanket waiver set to get past a missing
  * SMS provider also disarms the mail guards.
  *
  * Whether a channel is used is not derivable from configuration — the `change-phone` endpoints send
- * an OTP whether or not the phone provider is enabled, and any consumer can call `MailService`
- * directly — so the waiver is a statement by the operator, not a guess by the starter.
+ * an OTP whether or not the phone provider is enabled, and any consumer can send mail directly —
+ * so the waiver is a statement by the operator, not a guess by the starter.
  */
 @Configuration
 @Conditional(OnProductionProfileCondition::class)
@@ -46,7 +45,6 @@ class ProductionSafetyConfig {
     fun productionSafetyGuard(
         smsService: ObjectProvider<SmsService>,
         emailService: ObjectProvider<EmailService>,
-        mailService: ObjectProvider<MailService>,
         telegramBotService: ObjectProvider<TelegramBotService>,
         consoleFallbacks: ConsoleFallbackProperties,
         jwtIdentity: JwtIdentityProperties,
@@ -109,12 +107,6 @@ class ProductionSafetyConfig {
                 "(app.mail.enabled=true), or set app.security.console-fallbacks.allow-email=true if this " +
                 "application sends no verification email"
         }
-        if (!allowConsoleFallbacks && !consoleFallbacks.allowMail && mailService.ifAvailable is ConsoleMailService) {
-            problems += "MailService is the console fallback — outgoing mail from /api/v1/mail would be " +
-                "logged instead of sent; configure mail (app.mail.enabled=true), or set " +
-                "app.security.console-fallbacks.allow-mail=true if this application sends no mail"
-        }
-
         check(problems.isEmpty()) {
             "Refusing to start under a production profile (${ProductionProfiles.PROPERTY}) due to unsafe configuration:\n" +
                 problems.joinToString("\n") { " - $it" }

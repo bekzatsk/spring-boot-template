@@ -4,6 +4,7 @@ import kz.innlab.starter.authentication.cookie.AccessTokenCookieFilter
 import kz.innlab.starter.authentication.filter.ApiAccessDeniedHandler
 import kz.innlab.starter.authentication.filter.ApiAuthenticationEntryPoint
 import kz.innlab.starter.authentication.filter.RequiredActionFilter
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -28,6 +29,12 @@ import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
+/**
+ * The starter's filter chain. URL rules are applied in a fixed order, first match wins: CORS
+ * preflight, the core's admin rules, then every [AuthorizationRulesCustomizer] bean (in `@Order`),
+ * and only after them any `permitAll` including `app.auth.security.public-paths`. See
+ * [AuthorizationRulesCustomizer] for the full order.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableConfigurationProperties(CorsProperties::class, AuthSecurityProperties::class, AuthCookieProperties::class)
@@ -38,7 +45,8 @@ class SecurityConfig(
     private val jwtDecoder: JwtDecoder,
     private val authenticationEntryPoint: ApiAuthenticationEntryPoint,
     private val accessDeniedHandler: ApiAccessDeniedHandler,
-    private val requiredActionFilter: RequiredActionFilter
+    private val requiredActionFilter: RequiredActionFilter,
+    private val authorizationRulesCustomizers: ObjectProvider<AuthorizationRulesCustomizer>
 ) {
 
     @Bean
@@ -90,14 +98,10 @@ class SecurityConfig(
                 // Admin rules come before every permitAll, so a broad consumer public path
                 // (e.g. "/api/**") cannot open them. First match wins.
                 authorize("/api/v1/admin/**", hasRole("ADMIN"))
-                // Topic broadcast reaches every subscriber; the shared IMAP inbox is org-wide mail.
-                // Neither is safe to expose to arbitrary authenticated users.
-                authorize("/api/v1/notifications/send/topic", hasRole("ADMIN"))
-                authorize("/api/v1/mail/inbox/**", hasRole("ADMIN"))
-                // Sending goes out from the application's own domain to any address; open to every
-                // user it is a phishing relay that a per-user quota cannot stop across accounts.
-                authorize("/api/v1/mail/send", hasRole("ADMIN"))
-                authorize("/api/v1/mail/send/**", hasRole("ADMIN"))
+                // Module and consumer rules (AuthorizationRulesCustomizer), also ahead of every
+                // permitAll. The notification module's admin-only mail and broadcast endpoints come
+                // from here.
+                authorizationRulesCustomizers.orderedStream().forEach { it.customize(this) }
                 // Swagger UI and OpenAPI spec: the spec maps every endpoint, so it is public only on request.
                 if (authSecurityProperties.publicApiDocs) {
                     authorize("/swagger-ui/**", permitAll)

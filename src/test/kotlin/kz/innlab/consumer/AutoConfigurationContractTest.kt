@@ -46,6 +46,7 @@ import org.springframework.mail.javamail.JavaMailSenderImpl
 import kz.innlab.starter.notification.controller.MailController
 import kz.innlab.starter.notification.controller.NotificationController
 import kz.innlab.starter.notification.controller.TopicAdminController
+import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.service.DeviceTokenService
 import kz.innlab.starter.notification.service.ImapService
 import kz.innlab.starter.notification.service.MailHistoryService
@@ -114,6 +115,7 @@ class AutoConfigurationContractTest {
         MailController::class,
         NotificationController::class,
         TopicAdminController::class,
+        NotificationAuthorizationRules::class,
         // user
         AdminUserService::class,
         RoleService::class,

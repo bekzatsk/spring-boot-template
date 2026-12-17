@@ -6,6 +6,7 @@ import kz.innlab.starter.notification.controller.MailController
 import kz.innlab.starter.notification.controller.NotificationController
 import kz.innlab.starter.notification.controller.TopicAdminController
 import kz.innlab.starter.notification.repository.DeviceTokenRepository
+import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.repository.MailHistoryRepository
 import kz.innlab.starter.notification.repository.NotificationHistoryRepository
 import kz.innlab.starter.notification.repository.NotificationPreferenceRepository
@@ -26,9 +27,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Import
 
-/** Push notifications, topics, preferences and the mail-facing services. */
+/**
+ * Push notifications, topics, preferences and the mail-facing services, with the module's
+ * admin-only URL rules and its production guard.
+ */
 @Configuration(proxyBeanMethods = false)
+@Import(NotificationProductionSafetyConfiguration::class)
 class NotificationAutoConfiguration {
 
     @Bean
@@ -98,6 +104,11 @@ class NotificationAutoConfiguration {
     ): MailSendPolicy = MailSendPolicy(mailHistoryRepository, mailProperties)
 
     // --- web layer ---
+
+    /** Admin-only mail and broadcast paths, applied by the core's filter chain before every public path. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun notificationAuthorizationRules(): NotificationAuthorizationRules = NotificationAuthorizationRules()
 
     @Bean
     @ConditionalOnMissingBean
