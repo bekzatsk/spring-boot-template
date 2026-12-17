@@ -13,8 +13,10 @@ fallback.
 
 ### One-time setup (the owner, in Flux)
 
-1. **CI/CD → Secrets**, project scope, every one marked **protected** (protected variables reach
-   only pipelines of protected branches; `master`, the default branch, is always protected):
+1. **CI/CD → Secrets**, **organization** scope (INNLAB), every one marked **protected**. They sit at
+   the organization level on purpose, so other projects of the organization can publish with the
+   same Central token and signing key. Protected variables reach only pipelines of protected
+   branches; `master`, the default branch, is always protected:
 
    | Variable | Value |
    |----------|-------|
@@ -29,9 +31,11 @@ fallback.
    manual run (`web` or `api`) of the default branch, so a push never starts a release.
 3. The GitHub environment `maven-central` and its secrets are no longer used and can be deleted.
 
-**Who can merge into `master` holds these variables.** A merged change to `.flux-ci.yml` can print
-or send them anywhere; Flux masks values in logs by exact match, which is a courtesy, not a
-boundary. Keep the right to merge into `master` with the people who may publish.
+**Who can merge into `master` of any project in the organization holds these variables.** The
+variables are organization-scoped, so every project's pipeline on a protected branch receives them.
+A merged change to that project's `.flux-ci.yml` can print or send them anywhere; Flux masks values
+in logs by exact match, which is a courtesy, not a boundary. Keep the right to merge into `master`
+of the organization's repositories with the people who may publish.
 
 ### Per release
 
@@ -212,7 +216,7 @@ hand.
 | `Failed to deploy: version already exists` | Re-publishing same version | Bump patch — Maven Central forbids overwrite |
 | `Unsupported class file major version` | Java/Kotlin do not match project baseline | `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"` and use Kotlin 2.4.21 |
 | Sonatype validation: `missing javadoc` | Plugin not bound | Verify the `release` profile's `empty-javadoc-jar` execution (`maven-jar-plugin`, classifier `javadoc`, directory `.empty-javadoc`) |
-| CI (deploy): `переменная … не задана или ветка не защищена` / `gpg: signing failed: No secret key` | Variable missing in Flux CI/CD → Secrets, or the pipeline ran on a branch that is not protected | Add it as a protected project variable; run the pipeline on `master` |
+| CI (deploy): `переменная … не задана или ветка не защищена` / `gpg: signing failed: No secret key` | Variable missing in Flux CI/CD → Secrets, or the pipeline ran on a branch that is not protected | Add it as a protected organization variable; run the pipeline on `master` |
 | CI: `401` / `Unauthorized` from the central-publishing plugin | `CENTRAL_TOKEN_USERNAME`/`CENTRAL_TOKEN_PASSWORD` wrong or revoked | Generate a new user token on central.sonatype.com, update both variables in Flux |
 | CI (check): `tag 'v…' expects '…'` / `CHANGELOG.md has no '## …' section` | The version bump is not merged into `master` yet, or the `version` input is wrong | Merge the bump, Run pipeline again with the version from the poms |
 | Run pipeline: ``input `version` does not match`` | `version` given with a `v` or a qualifier | Enter `0.X.Y` only |
