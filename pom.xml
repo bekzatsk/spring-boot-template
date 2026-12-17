@@ -14,7 +14,7 @@
 	</parent>
 	<groupId>kz.innlab</groupId>
 	<artifactId>auth-spring-boot-starter-parent</artifactId>
-	<version>0.2.0</version>
+	<version>0.2.1-SNAPSHOT</version>
 	<packaging>pom</packaging>
 	<name>auth-spring-boot-starter-parent</name>
 	<description>Parent of the auth and notification Spring Boot starters</description>
@@ -188,6 +188,39 @@
 						</dependency>
 					</dependencies>
 				</plugin>
+				<!-- The pom each starter publishes, consumed without this parent (it is not published
+				     since 0.2.1). Declared by the two starters only; this parent and demo-app keep their
+				     poms as written.
+				     flattenMode ossrh: no <parent>, explicit groupId/artifactId/version, and the
+				     metadata Central requires (name, description, url, licenses, developers, scm)
+				     resolved from the effective model, so the values inherited from here survive.
+				     flattenDependencyMode direct: the module's own dependencies with versions, scope
+				     and optional taken from the effective model (Spring Boot's BOM and the
+				     dependencyManagement above filled in); test dependencies are dropped. "all" would
+				     list every transitive dependency as direct and lose their optional flags and
+				     exclusions. dependencyManagement is not kept: Maven ignores a dependency's own
+				     management when it resolves the consumer's graph, so it would only bloat the pom.
+				     The file goes to target/, never next to the sources. -->
+				<plugin>
+					<groupId>org.codehaus.mojo</groupId>
+					<artifactId>flatten-maven-plugin</artifactId>
+					<version>1.7.2</version>
+					<configuration>
+						<flattenMode>ossrh</flattenMode>
+						<flattenDependencyMode>direct</flattenDependencyMode>
+						<updatePomFile>true</updatePomFile>
+						<outputDirectory>${project.build.directory}</outputDirectory>
+					</configuration>
+					<executions>
+						<execution>
+							<id>flatten</id>
+							<phase>process-resources</phase>
+							<goals>
+								<goal>flatten</goal>
+							</goals>
+						</execution>
+					</executions>
+				</plugin>
 				<!-- Key material must never ship, whatever ends up in a module's resources. -->
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
@@ -271,8 +304,10 @@
 						</executions>
 					</plugin>
 
-					<!-- Central Portal publishing. One bundle for the whole reactor: this parent pom and
-					     the two starters. demo-app is a runnable example and is never published. -->
+					<!-- Central Portal publishing. One bundle with the two starters only. Since 0.2.1 this
+					     parent pom is not published: the starters' poms are flattened and do not refer to
+					     it (flatten-maven-plugin above). demo-app is a runnable example and is never
+					     published either. Versions up to 0.2.0 shipped the parent and keep it on Central. -->
 					<plugin>
 						<groupId>org.sonatype.central</groupId>
 						<artifactId>central-publishing-maven-plugin</artifactId>
@@ -283,6 +318,7 @@
 							<autoPublish>false</autoPublish>
 							<waitUntil>validated</waitUntil>
 							<excludeArtifacts>
+								<excludeArtifact>auth-spring-boot-starter-parent</excludeArtifact>
 								<excludeArtifact>demo-app</excludeArtifact>
 							</excludeArtifacts>
 						</configuration>

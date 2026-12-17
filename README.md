@@ -76,8 +76,9 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-This installs the parent pom and both starters at the repository's version (`0.2.0` on
-`master`) into `~/.m2/repository`.
+This installs both starters (and the parent pom of the build, which only the local reactor needs)
+at the repository's version (`0.2.1-SNAPSHOT` on `master` until 0.2.1 is released) into
+`~/.m2/repository`.
 
 ### 2. Configure `application.yaml`
 
@@ -901,9 +902,10 @@ message and the details stay in the server log.
 ## Publishing (Maintainers)
 
 Releases go to **Maven Central** from Flux CI: after the version bump is merged into `master`,
-Flux → CI/CD → **Run pipeline** on `master` with the input `version` runs `.flux-ci.yml` (version
-check, dry-run staging, then a manual **deploy** with tests, GPG signing and upload through the
-`release` profile). Full steps, the protected Flux variables and the manual fallback:
+Flux → CI/CD → **Run pipeline** on `master` with the variable KEY `RELEASE_VERSION`, value `X.Y.Z`
+runs `.flux-ci.yml` (version check, dry-run staging, then **deploy** with tests, GPG signing and
+upload through the `release` profile — it starts by itself once both checks are green, no Play).
+A run with the right version therefore uploads to Central. Full steps, the protected Flux variables and the manual fallback:
 [DEPLOY_MVN.md](DEPLOY_MVN.md). Flux has no tag pipelines: tag the release by hand after publishing.
 
 ```bash
@@ -913,7 +915,8 @@ git tag v0.X.Y && git push origin v0.X.Y   # after the deployment is published o
 The deployment stops at VALIDATED and is published by hand at
 https://central.sonatype.com/publishing/deployments. Central is immutable: a published version can
 never be replaced, and a migration that shipped must never be edited. One deployment carries the
-parent pom and both starters; `demo-app` is never published. Bump the version in the parent and
+two starters; since 0.2.1 their poms are flattened (no `<parent>`, every dependency versioned) and
+the parent pom is not published. `demo-app` is never published. Bump the version in the parent and
 every module pom (`./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false`), this README and
 `INSTALL_INSTRUCTION.md`, and add a `CHANGELOG.md` entry first.
 

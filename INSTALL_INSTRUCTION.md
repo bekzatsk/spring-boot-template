@@ -443,7 +443,7 @@ fun main(args: Array<String>) {
 # 1) Поднять Postgres
 docker compose up -d postgres
 
-# 2) Поставить starter-ы в локальный ~/.m2 (если ещё не делал) — parent pom и оба модуля
+# 2) Поставить starter-ы в локальный ~/.m2 (если ещё не делал) — оба модуля (и parent pom сборки)
 cd /path/to/auth-starter && ./mvnw clean install -DskipTests
 
 # 3) Запустить
@@ -502,7 +502,7 @@ cd /path/to/{projectName}/backend && ./mvnw spring-boot:run
    ./mvnw versions:set -DnewVersion=X -DgenerateBackupPoms=false
    ```
 
-5. **Deploy.** Обычный путь — Flux CI после мержа bump в `master`: CI/CD → Run pipeline на `master` с input `version`, пайплайн `.flux-ci.yml` проверяет версию и состав bundle, затем ручной job `deploy` прогоняет тесты, подписывает и загружает (protected-переменные Flux); тег `vX.Y.Z` — руками после Publish. См. [DEPLOY_MVN.md](DEPLOY_MVN.md). Запасной ручной путь — из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: parent pom, `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; `demo-app` не публикуется. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
+5. **Deploy.** Обычный путь — Flux CI после мержа bump в `master`: CI/CD → Run pipeline на `master` с переменной KEY `RELEASE_VERSION`, value `X.Y.Z`, пайплайн `.flux-ci.yml` проверяет версию и состав bundle, затем job `deploy` сам (без Play и подтверждения) прогоняет тесты, подписывает и загружает до VALIDATED (protected-переменные Flux) — Run pipeline с верной версией уже означает загрузку в Central; тег `vX.Y.Z` — руками после Publish. См. [DEPLOY_MVN.md](DEPLOY_MVN.md). Запасной ручной путь — из корня (JDK 25 required; Kotlin 2.4.21). Один deployment: `auth-spring-boot-starter` (с `-tests.jar`) и `notification-spring-boot-starter`; с 0.2.1 их pom без `<parent>` (flatten-maven-plugin), parent pom и `demo-app` не публикуются. Подробно — [DEPLOY_MVN.md](DEPLOY_MVN.md):
    ```bash
    export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
    ./mvnw clean deploy -P release -DskipTests
@@ -524,7 +524,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-Parent pom and both starters go to `~/.m2/repository` (at the version in `pom.xml`, `0.2.0` on `master`). Works only on your machine.
+Both starters (and the build's parent pom) go to `~/.m2/repository` (at the version in `pom.xml`, `0.2.1-SNAPSHOT` on `master` until 0.2.1 is released). Works only on your machine.
 
 ### Option C: GitHub Packages
 

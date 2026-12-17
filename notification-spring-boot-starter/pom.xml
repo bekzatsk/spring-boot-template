@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>kz.innlab</groupId>
 		<artifactId>auth-spring-boot-starter-parent</artifactId>
-		<version>0.2.0</version>
+		<version>0.2.1-SNAPSHOT</version>
 	</parent>
 	<artifactId>notification-spring-boot-starter</artifactId>
 	<name>notification-spring-boot-starter</name>
@@ -77,6 +77,11 @@
 			<plugin>
 				<groupId>org.jetbrains.kotlin</groupId>
 				<artifactId>kotlin-maven-plugin</artifactId>
+			</plugin>
+			<!-- Publishes a pom without <parent>: configured in the parent's pluginManagement. -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>flatten-maven-plugin</artifactId>
 			</plugin>
 		</plugins>
 	</build>

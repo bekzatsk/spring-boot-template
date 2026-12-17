@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1
+
+Release-only changes: the code and the API of both starters are the same as in 0.2.0.
+**Consumers change nothing** — the coordinates stay `kz.innlab:auth-spring-boot-starter` and
+`kz.innlab:notification-spring-boot-starter`, only the version moves.
+
+### Changed
+
+- **Only the two starters are published.** The parent pom `kz.innlab:auth-spring-boot-starter-parent`
+  is no longer deployed to Central (0.2.0 and earlier keep theirs). The starters publish poms
+  flattened by `flatten-maven-plugin`: no `<parent>`, every dependency with an explicit version
+  (Spring Boot's BOM and the former parent's `dependencyManagement` resolved), scope and `optional`
+  kept, `notification-spring-boot-starter` depending on the core at its exact version.
+- **The Central bundle check** (`scripts/ci/check-staged-bundle.sh`) expects exactly the core and
+  notification, and fails on a pom with `<parent>` or a dependency without `<version>`.
+- **Flux release pipeline** (`.flux-ci.yml`): the version comes from the Run pipeline variable
+  `RELEASE_VERSION` (no `spec:inputs`, which the form does not show; `check` refuses an empty value);
+  `deploy` starts by itself once `check` and `stage` are green — no Play, no confirmation; the
+  deployment still stops at VALIDATED and Publish on Central stays manual; the pipeline name no
+  longer shows `0.0.0`; the Surefire reports artifact (`*/target/surefire-reports/**`) now finds the
+  files.
+
 ## 0.2.0 — 2026-12-17
 
 The starter is split into two artifacts: `kz.innlab:auth-spring-boot-starter` (authentication, user,
