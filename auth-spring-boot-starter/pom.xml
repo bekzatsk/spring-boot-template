@@ -90,6 +90,21 @@
 			<artifactId>google-api-client</artifactId>
 		</dependency>
 
+		<!-- guava (via google-api-client) and org.json (via twilio) are declared directly so the
+		     fixed versions pinned in the parent's dependencyManagement reach consumers: a consumer's
+		     Maven ignores our dependencyManagement and the flattened pom has none, so without these
+		     it would resolve the vulnerable versions the libraries ask for (GHSA-xxph-c9ww-hj94,
+		     GHSA-ghc9-756g-vrcv). Same scope as their sources (compile, not optional).
+		     Drop each one together with its pin in the parent pom. -->
+		<dependency>
+			<groupId>com.google.guava</groupId>
+			<artifactId>guava</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.json</groupId>
+			<artifactId>json</artifactId>
+		</dependency>
+
 		<!-- Code emails over SMTP (SmtpEmailService). Optional: CoreDefaultsAutoConfiguration builds
 		     the mail beans only when JavaMailSender is on the classpath, and falls back to
 		     ConsoleEmailService otherwise. notification-spring-boot-starter brings it in. -->
