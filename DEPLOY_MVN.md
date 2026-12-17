@@ -3,11 +3,31 @@
 Quick reference. Full background: `INSTALL_INSTRUCTION.md` §1 Option A.
 
 Releases are built by **Flux CI** (`.flux-ci.yml` in the repository root): a pipeline started by
-hand on `master` with the release version. It stops the deployment at VALIDATED; publishing stays a
-manual click on Central, and the tag `vX.Y.Z` is pushed by hand after that (Flux has no tag
+hand on `master` with the release version. After that nothing waits for a click until Central: the
+upload runs by itself once the checks are green, and stops the deployment at VALIDATED; publishing
+stays a manual click on Central, and the tag `vX.Y.Z` is pushed by hand after that (Flux has no tag
 pipelines). Build and test on every push and PR stay in GitHub Actions (`ci.yml`,
 `security-scan.yml`). The manual deploy from the owner's Mac (below, **Manual release**) is the
 fallback.
+
+## What is published
+
+Since **0.2.1** one deployment holds **two** components:
+
+| Artifact | Files |
+|----------|-------|
+| `kz.innlab:auth-spring-boot-starter` | pom, jar, `-sources.jar`, `-javadoc.jar`, `-tests.jar` |
+| `kz.innlab:notification-spring-boot-starter` | pom, jar, `-sources.jar`, `-javadoc.jar` |
+
+The parent `kz.innlab:auth-spring-boot-starter-parent` is **not published** any more
+(`excludeArtifacts` of `central-publishing-maven-plugin`). Its role in the published poms is taken by
+`flatten-maven-plugin` (configured in the parent's `pluginManagement`, declared by both starters): the
+pom each starter publishes has no `<parent>`, explicit `groupId`/`artifactId`/`version`, every
+dependency with its version, scope and `optional` resolved (Spring Boot's BOM and the parent's
+`dependencyManagement` filled in), test dependencies dropped, and the metadata Central requires
+(`name`, `description`, `url`, `licenses`, `developers`, `scm`). Consumers change nothing.
+`demo-app` is never published. Up to 0.2.0 the parent was published, and those versions keep it on
+Central.
 
 ## Release from Flux CI
 
@@ -46,33 +66,40 @@ of the organization's repositories with the people who may publish.
    ```
    `CHANGELOG.md` needs a heading `## 0.X.Y` (a date after ` — ` is fine).
 2. PR into `master`, green CI, merge.
-3. Flux → the project → **CI/CD → Run pipeline**: branch `master`, input `version` = `0.X.Y`
-   (without the `v`; it must match `^\d+\.\d+\.\d+$`, and the default `0.0.0` is refused by `check`).
-4. Wait for the two automatic jobs:
-   - **check** fails unless the version is not a `-SNAPSHOT`, the parent and every module resolve to
-     it, and `CHANGELOG.md` has its section (`scripts/ci/check-release-version.sh`);
+3. Flux → the project → **CI/CD → Run pipeline**: branch `master`, variable **KEY
+   `RELEASE_VERSION`, value `0.X.Y`** (without the `v`). The form takes variables, not `spec:inputs`,
+   so the file has none. **This is the release:** with the right version, the run goes all the way
+   to an upload to Central (stopped at VALIDATED) without another click. Check the version against
+   the poms on `master` before pressing Run.
+4. The jobs run one after another, each only when the previous ones are green:
+   - **check** refuses an empty `RELEASE_VERSION` first (`Run pipeline: KEY RELEASE_VERSION, value
+     X.Y.Z`), then fails unless the version is not a `-SNAPSHOT`, the parent and every module
+     resolve to it, and `CHANGELOG.md` has its section (`scripts/ci/check-release-version.sh`);
    - **stage** stages the bundle without credentials or signing and fails unless it holds exactly
-     the parent, the core (with `-tests.jar`) and notification, no `demo-app`
-     (`scripts/ci/check-staged-bundle.sh`), and unless the starter jars are free of
-     `application*.yaml` and key material (`scripts/ci/check-starter-jars.sh`, the same check as in
-     `ci.yml`).
-5. The pipeline reads **BLOCKED** at **deploy**. Press play and confirm the dialog (it names the
-   version). The job checks that the four variables are present, imports the key, writes a
-   `settings.xml` whose `central` server reads the token from the environment, and runs
-   `./mvnw clean deploy -P release` **with the tests**; the plugin waits until the deployment is
-   VALIDATED. Only one deploy runs at a time (`resource_group: maven-central`), and it is never
-   retried automatically.
-6. https://central.sonatype.com/publishing/deployments — check that the deployment lists all three
-   components, then **Publish** (see **4. Manual publish** for the status flow), and verify
+     the core (with `-tests.jar`) and notification — no parent, no `demo-app` — their poms have no
+     `<parent>` and no dependency without `<version>` (`scripts/ci/check-staged-bundle.sh`), and
+     the starter jars are free of `application*.yaml` and key material
+     (`scripts/ci/check-starter-jars.sh`, the same check as in `ci.yml`);
+   - **deploy** starts by itself after both (`needs: [check, stage]`, no Play, no confirmation). It
+     checks that the four variables are present, imports the key, writes a `settings.xml` whose
+     `central` server reads the token from the environment, and runs `./mvnw clean deploy -P
+     release` **with the tests**; the plugin waits until the deployment is VALIDATED. Only one
+     deploy runs at a time (`resource_group: maven-central`), and it is never retried
+     automatically. Surefire reports of every module are kept as the artifact `surefire-reports`
+     (`*/target/surefire-reports/**`), also when the job fails.
+5. https://central.sonatype.com/publishing/deployments — check that the deployment lists the two
+   components (and no `auth-spring-boot-starter-parent`), then **Publish** (see **4. Manual
+   publish** for the status flow), and verify
    (**5. Verify**).
-7. Tag the released commit by hand (the deploy log prints the exact command):
+6. Tag the released commit by hand (the deploy log prints the exact command):
    ```bash
    git checkout master && git pull
    git tag v0.X.Y <commit of the pipeline> && git push origin v0.X.Y
    ```
 
 A failed run before the upload can be repeated: fix on `master`, then Run pipeline again (or Retry
-the failed job). A run that uploaded leaves a deployment on Central: drop it there before running
+the failed job). To stop a run before the upload, cancel the pipeline while **check** or **stage**
+is running: there is no gate before **deploy** any more. A run that uploaded leaves a deployment on Central: drop it there before running
 again, and if Sonatype rejected it, bump the patch version — a version that reached Central cannot be
 reused. The checks run locally too: `scripts/ci/test-release-checks.sh` (self-test, CI runs it on
 every PR).
@@ -120,12 +147,12 @@ One deploy from the repository root publishes everything as a **single Central d
 
 | Artifact | Files | Why it is published |
 |----------|-------|---------------------|
-| `kz.innlab:auth-spring-boot-starter-parent` | `.pom` (+ empty javadoc jar) | Intentionally: both starters' poms name it as `<parent>` and take dependency versions from its `dependencyManagement`; without it on Central a consumer cannot resolve them |
 | `kz.innlab:auth-spring-boot-starter` | `.jar`, `-sources.jar`, `-javadoc.jar`, **`-tests.jar`**, `.pom` | The core. The `-tests.jar` is intentional too: it carries the shared test utilities (`ConsumerContext.kt`, the scanning test `AuthStarterApplication`, the H2 `application.yaml` — an explicit include list in the core's pom) that the notification module's tests depend on; it is a separate classifier and never on a consumer's runtime classpath |
 | `kz.innlab:notification-spring-boot-starter` | `.jar`, `-sources.jar`, `-javadoc.jar`, `.pom` | Push, topics, preferences, mail API, IMAP |
 
-`demo-app` is never published (`maven.deploy.skip` in its pom and `excludeArtifacts` in the
-`release` profile).
+The parent pom is not in it since 0.2.1 (`excludeArtifacts`; the starters publish flattened poms
+without `<parent>`, see **What is published**). `demo-app` is never published (`maven.deploy.skip`
+in its pom and `excludeArtifacts` in the `release` profile).
 
 Bump the version refs in `README.md`, `INSTALL_INSTRUCTION.md`, `PACKAGE_USAGE.md` and
 `MAIL_API_README.md` (dependency snippets of both artifacts) and give the release its date in
@@ -139,7 +166,7 @@ empty settings file leaves the plugin no credentials, so nothing can be uploaded
 ```bash
 printf '<settings/>\n' > /tmp/empty-settings.xml
 ./mvnw -s /tmp/empty-settings.xml -P release clean deploy -DskipTests -Dgpg.skip -DskipUpload=true
-find target/central-deferred -name '*.jar' -o -name '*.pom'   # the table above; no demo-app
+find target/central-deferred -name '*.jar' -o -name '*.pom'   # the table above; no parent, no demo-app
 ```
 
 #### 2. Environment
@@ -162,15 +189,16 @@ From the repository root (not from a module directory — `-pl` would split the 
 ./mvnw clean deploy -P release -DskipTests
 ```
 
-Uploads one signed bundle with all three artifacts to Sonatype staging.
+Uploads one signed bundle with both starters to Sonatype staging (no parent pom since 0.2.1).
 
 #### 4. Manual publish
 
 https://central.sonatype.com/publishing/deployments
 
-Find the deployment for `0.X.Y` and check that it lists **all three** components —
-`auth-spring-boot-starter-parent`, `auth-spring-boot-starter`, `notification-spring-boot-starter` —
-before publishing. Publishing a deployment without one of them leaves the version unusable, and the
+Find the deployment for `0.X.Y` and check that it lists **both** components —
+`auth-spring-boot-starter` and `notification-spring-boot-starter`, and no
+`auth-spring-boot-starter-parent` (published only up to 0.2.0) — before publishing. Publishing a
+deployment without one of them leaves the version unusable, and the
 missing piece cannot be added later under the same version. Status flow:
 
 - `PENDING` — Sonatype validating (POM, sigs, javadoc, sources)
@@ -182,9 +210,9 @@ missing piece cannot be added later under the same version. Status flow:
 #### 5. Verify
 
 ```bash
-# Available on Central CDN (15-30 min after PUBLISHED); all three must answer 200
+# Available on Central CDN (15-30 min after PUBLISHED); both must answer 200
 V=0.X.Y
-for a in auth-spring-boot-starter-parent auth-spring-boot-starter notification-spring-boot-starter; do
+for a in auth-spring-boot-starter notification-spring-boot-starter; do
   curl -sI "https://repo1.maven.org/maven2/kz/innlab/$a/$V/$a-$V.pom" | head -1
 done
 # 200 = ready, 404 = wait
@@ -218,8 +246,12 @@ hand.
 | Sonatype validation: `missing javadoc` | Plugin not bound | Verify the `release` profile's `empty-javadoc-jar` execution (`maven-jar-plugin`, classifier `javadoc`, directory `.empty-javadoc`) |
 | CI (deploy): `переменная … не задана или ветка не защищена` / `gpg: signing failed: No secret key` | Variable missing in Flux CI/CD → Secrets, or the pipeline ran on a branch that is not protected | Add it as a protected organization variable; run the pipeline on `master` |
 | CI: `401` / `Unauthorized` from the central-publishing plugin | `CENTRAL_TOKEN_USERNAME`/`CENTRAL_TOKEN_PASSWORD` wrong or revoked | Generate a new user token on central.sonatype.com, update both variables in Flux |
-| CI (check): `tag 'v…' expects '…'` / `CHANGELOG.md has no '## …' section` | The version bump is not merged into `master` yet, or the `version` input is wrong | Merge the bump, Run pipeline again with the version from the poms |
-| Run pipeline: ``input `version` does not match`` | `version` given with a `v` or a qualifier | Enter `0.X.Y` only |
+| CI (check): `RELEASE_VERSION is not set. Run pipeline: KEY RELEASE_VERSION, value X.Y.Z` | Run pipeline started without the variable (or with an empty value) | Run pipeline again with KEY `RELEASE_VERSION`, value `0.X.Y` |
+| CI (check): `tag 'v…' expects '…'` / `CHANGELOG.md has no '## …' section` | The version bump is not merged into `master` yet, or `RELEASE_VERSION` is wrong | Merge the bump, Run pipeline again with the version from the poms |
+| CI (check): `tag 'v…' is not v<major>.<minor>.<patch>` / `does not start with v` | `RELEASE_VERSION` given with a `v` or not as `X.Y.Z` | Enter `0.X.Y` only |
+| CI (stage): `bundle components differ from core + notification` | The parent pom or `demo-app` got into the bundle, or a starter is missing | Check `excludeArtifacts` in the `release` profile and `maven.deploy.skip` of `demo-app` |
+| CI (stage): `… .pom has a <parent>` / `has a dependency without <version>` | A starter pom was not flattened (`flatten-maven-plugin` missing from its `<build><plugins>`) | Declare the plugin in the module; the configuration comes from the parent's `pluginManagement` |
+| Consumer: `Could not find artifact kz.innlab:auth-spring-boot-starter-parent:pom:0.X.Y` | A pom with `<parent>` was published (only possible if the stage check was bypassed) | The version is unusable: bump the patch and release again |
 | Sonatype validation: `signature missing` | GPG sign step skipped | Check `maven-gpg-plugin` bound to `verify` phase in `release` profile |
 
 ## TL;DR (manual release)
@@ -232,7 +264,7 @@ export GPG_TTY=$(tty)
 export MAVEN_GPG_PASSPHRASE="$(security find-generic-password -a gpg -s maven-gpg -w)"
 ./mvnw clean deploy -P release -DskipTests
 unset MAVEN_GPG_PASSPHRASE
-# 3. https://central.sonatype.com/publishing/deployments → all three components listed → click Publish
+# 3. https://central.sonatype.com/publishing/deployments → both starters listed, no parent → click Publish
 # 4. wait 15-30 min, verify with curl
 # 5. git tag + push
 ```
