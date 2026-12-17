@@ -13,6 +13,7 @@ import kz.innlab.starter.user.service.AdminUserService
 import kz.innlab.starter.user.service.DeviceRegistrationRevoker
 import kz.innlab.starter.user.service.RefreshTokenRevoker
 import kz.innlab.starter.user.service.RoleService
+import kz.innlab.starter.user.service.UserProvisioningService
 import kz.innlab.starter.user.service.UserService
 import kz.innlab.starter.user.service.PropertyRegistrationPolicy
 import kz.innlab.starter.user.service.RegistrationPolicy
@@ -30,16 +31,21 @@ class UserAutoConfiguration {
     @ConditionalOnMissingBean
     fun userService(
         userRepository: UserRepository,
-        passwordEncoder: PasswordEncoder,
+        userProvisioningService: UserProvisioningService,
+        adminUserService: AdminUserService
+    ): UserService = UserService(userRepository, userProvisioningService, adminUserService)
+
+    /** Find-or-create of the sign-in providers and self sign-up; the providers in `authentication` call it. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun userProvisioningService(
+        userRepository: UserRepository,
         registrationPolicy: RegistrationPolicy,
         refreshTokenRevoker: RefreshTokenRevoker,
         deviceRegistrationRevoker: DeviceRegistrationRevoker,
-        freshLoginGuard: FreshLoginGuard,
-        roleService: RoleService,
         domainEvents: DomainEvents
-    ): UserService = UserService(
-        userRepository, passwordEncoder, registrationPolicy, refreshTokenRevoker, deviceRegistrationRevoker,
-        freshLoginGuard, roleService, domainEvents
+    ): UserProvisioningService = UserProvisioningService(
+        userRepository, registrationPolicy, refreshTokenRevoker, deviceRegistrationRevoker, domainEvents
     )
 
     /** `app.auth.registration.enabled`; declare a [RegistrationPolicy] for invite-only or allow-list sign-up. */
@@ -55,12 +61,11 @@ class UserAutoConfiguration {
         passwordEncoder: PasswordEncoder,
         refreshTokenRevoker: RefreshTokenRevoker,
         auditLogRepository: AdminAuditLogRepository,
-        userService: UserService,
         freshLoginGuard: FreshLoginGuard,
         roleService: RoleService,
         domainEvents: DomainEvents
     ): AdminUserService = AdminUserService(
-        userRepository, passwordEncoder, refreshTokenRevoker, auditLogRepository, userService, freshLoginGuard,
+        userRepository, passwordEncoder, refreshTokenRevoker, auditLogRepository, freshLoginGuard,
         roleService, domainEvents
     )
 

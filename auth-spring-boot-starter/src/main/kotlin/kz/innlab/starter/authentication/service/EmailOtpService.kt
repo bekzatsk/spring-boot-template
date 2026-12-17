@@ -3,7 +3,7 @@ package kz.innlab.starter.authentication.service
 import kz.innlab.starter.authentication.dto.AuthResponse
 import kz.innlab.starter.authentication.dto.OtpSendResult
 import kz.innlab.starter.authentication.model.VerificationPurpose
-import kz.innlab.starter.user.service.UserService
+import kz.innlab.starter.user.service.UserProvisioningService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -15,7 +15,7 @@ import java.util.UUID
 class EmailOtpService(
     private val verificationCodeService: VerificationCodeService,
     private val codeDispatcher: CodeDispatcher,
-    private val userService: UserService,
+    private val userProvisioningService: UserProvisioningService,
     private val authTokenIssuer: AuthTokenIssuer
 ) {
 
@@ -35,7 +35,7 @@ class EmailOtpService(
     fun verifyOtp(verificationId: UUID, rawEmail: String, code: String): AuthResponse {
         val email = normalizeEmail(rawEmail)
         verificationCodeService.verifyCode(verificationId, email, VerificationPurpose.EMAIL_LOGIN, code)
-        val user = userService.findOrCreateEmailOtpUser(email)
+        val user = userProvisioningService.findOrCreateEmailOtpUser(email)
         return authTokenIssuer.issue(user)
     }
 

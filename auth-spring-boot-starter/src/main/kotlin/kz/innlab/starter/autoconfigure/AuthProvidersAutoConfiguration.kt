@@ -35,6 +35,7 @@ import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.config.TelegramAuthProperties
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.user.repository.UserRepository
+import kz.innlab.starter.user.service.UserProvisioningService
 import kz.innlab.starter.user.service.UserService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -73,11 +74,11 @@ class AuthProvidersAutoConfiguration {
             authTokenProperties: AuthTokenProperties,
             rateLimiter: RateLimiter,
             rateLimitProperties: RateLimitProperties,
-            userService: UserService
+            userProvisioningService: UserProvisioningService
         ): LocalAuthService = LocalAuthService(
             authenticationManager, userRepository, passwordEncoder, authTokenIssuer,
             verificationCodeService, codeDispatcher, authTokenProperties, rateLimiter,
-            rateLimitProperties, userService
+            rateLimitProperties, userProvisioningService
         )
 
         @Bean
@@ -96,11 +97,11 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun googleOAuth2Service(
             googleIdTokenVerifier: GoogleIdTokenVerifier,
-            userService: UserService,
+            userProvisioningService: UserProvisioningService,
             authTokenIssuer: AuthTokenIssuer,
             googleAuthProperties: GoogleAuthProperties
         ): GoogleOAuth2Service =
-            GoogleOAuth2Service(googleIdTokenVerifier, userService, authTokenIssuer, googleAuthProperties)
+            GoogleOAuth2Service(googleIdTokenVerifier, userProvisioningService, authTokenIssuer, googleAuthProperties)
 
         @Bean
         @ConditionalOnMissingBean
@@ -121,9 +122,9 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun appleOAuth2Service(
             @Qualifier("appleJwtDecoder") appleJwtDecoder: JwtDecoder,
-            userService: UserService,
+            userProvisioningService: UserProvisioningService,
             authTokenIssuer: AuthTokenIssuer
-        ): AppleOAuth2Service = AppleOAuth2Service(appleJwtDecoder, userService, authTokenIssuer)
+        ): AppleOAuth2Service = AppleOAuth2Service(appleJwtDecoder, userProvisioningService, authTokenIssuer)
 
         @Bean
         @ConditionalOnMissingBean
@@ -140,9 +141,9 @@ class AuthProvidersAutoConfiguration {
         fun phoneOtpService(
             verificationCodeService: VerificationCodeService,
             codeDispatcher: CodeDispatcher,
-            userService: UserService,
+            userProvisioningService: UserProvisioningService,
             authTokenIssuer: AuthTokenIssuer
-        ): PhoneOtpService = PhoneOtpService(verificationCodeService, codeDispatcher, userService, authTokenIssuer)
+        ): PhoneOtpService = PhoneOtpService(verificationCodeService, codeDispatcher, userProvisioningService, authTokenIssuer)
 
         @Bean
         @ConditionalOnMissingBean
@@ -159,9 +160,9 @@ class AuthProvidersAutoConfiguration {
         fun emailOtpService(
             verificationCodeService: VerificationCodeService,
             codeDispatcher: CodeDispatcher,
-            userService: UserService,
+            userProvisioningService: UserProvisioningService,
             authTokenIssuer: AuthTokenIssuer
-        ): EmailOtpService = EmailOtpService(verificationCodeService, codeDispatcher, userService, authTokenIssuer)
+        ): EmailOtpService = EmailOtpService(verificationCodeService, codeDispatcher, userProvisioningService, authTokenIssuer)
 
         @Bean
         @ConditionalOnMissingBean
@@ -181,6 +182,7 @@ class AuthProvidersAutoConfiguration {
         @ConditionalOnMissingBean
         fun telegramAuthMessages(): TelegramAuthMessages = DefaultTelegramAuthMessages()
 
+        // The Telegram beans still take UserService: its deprecated delegates reach userProvisioningService.
         @Bean
         @ConditionalOnMissingBean
         fun telegramBotConversation(

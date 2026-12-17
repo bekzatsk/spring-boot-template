@@ -4,6 +4,7 @@ import kz.innlab.starter.shared.security.FreshLoginGuard
 import kz.innlab.starter.shared.event.DomainEvents
 import kz.innlab.starter.user.event.UserContactChangedEvent
 import kz.innlab.starter.user.event.UserDeletedEvent
+import kz.innlab.starter.user.event.UserRegisteredEvent
 import kz.innlab.starter.user.event.UserPasswordChangedEvent
 import kz.innlab.starter.user.event.UserRolesChangedEvent
 import kz.innlab.starter.shared.util.normalizeToE164
@@ -30,7 +31,6 @@ class AdminUserService(
     private val passwordEncoder: PasswordEncoder,
     private val refreshTokenRevoker: RefreshTokenRevoker,
     private val auditLogRepository: AdminAuditLogRepository,
-    private val userService: UserService,
     private val freshLoginGuard: FreshLoginGuard,
     private val roleService: RoleService,
     private val domainEvents: DomainEvents
@@ -55,7 +55,10 @@ class AdminUserService(
         return userRepository.searchSummaries(escapeLikeWildcards(query), bounded)
     }
 
-    /** Admin user creation, audited like every other admin change. */
+    /**
+     * Admin user creation, audited like every other admin change. Bypasses [RegistrationPolicy];
+     * an email already registered answers 409.
+     */
     @Transactional
     fun createUser(
         adminId: UUID,
@@ -65,10 +68,39 @@ class AdminUserService(
         roles: Set<Role>?,
         temporary: Boolean
     ): User {
-        freshLoginGuard.requireFreshLogin()
-        val user = userService.createUserByAdmin(email, rawPassword, name, roles, temporary)
+        val user = createAccount(email, rawPassword, name, roles, temporary)
         audit(adminId, "CREATE_USER", user.id, after = "roles=${user.roles.map { it.name }.sorted()}")
         return user
+    }
+
+    /**
+     * The account an admin creates: bypasses [RegistrationPolicy], refuses unknown roles and an
+     * email already registered (409). Not audited — [createUser] is the public way in; this stays
+     * for the deprecated `UserService.createUserByAdmin`.
+     */
+    @Transactional
+    internal fun createAccount(
+        email: String,
+        rawPassword: String,
+        name: String?,
+        roles: Set<Role>?,
+        temporary: Boolean
+    ): User {
+        // Here, not in a controller: consumers call the service directly.
+        freshLoginGuard.requireFreshLogin()
+        roleService.requireKnown(roles.orEmpty())
+        if (userRepository.findByEmailIgnoreCase(email) != null) {
+            throw IllegalStateException("Email already registered")
+        }
+        val user = User(email = email).apply {
+            this.name = name
+            changePassword(passwordEncoder.encode(rawPassword)!!, temporary)
+            linkProvider(AuthProvider.LOCAL)
+            if (!roles.isNullOrEmpty()) replaceRoles(roles)
+        }
+        val saved = userRepository.save(user)
+        domainEvents.raise(UserRegisteredEvent(saved.id, AuthProvider.LOCAL, byAdmin = true))
+        return saved
     }
 
     /**
