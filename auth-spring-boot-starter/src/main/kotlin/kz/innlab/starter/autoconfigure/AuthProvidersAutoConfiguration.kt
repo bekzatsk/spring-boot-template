@@ -189,13 +189,14 @@ class AuthProvidersAutoConfiguration {
             telegramBotService: TelegramBotService,
             userService: UserService,
             authTokenIssuer: AuthTokenIssuer,
-            passwordEncoder: PasswordEncoder,
+            verificationCodeService: VerificationCodeService,
+            rateLimiter: RateLimiter,
             afterCommitRunner: AfterCommitRunner,
             messages: TelegramBotMessages,
             telegramProperties: TelegramAuthProperties
         ): TelegramAuthService = TelegramAuthService(
             sessionRepository, telegramBotService, userService, authTokenIssuer,
-            passwordEncoder, afterCommitRunner, messages, telegramProperties
+            verificationCodeService, rateLimiter, afterCommitRunner, messages, telegramProperties
         )
 
         @Bean

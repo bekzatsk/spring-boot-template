@@ -37,6 +37,7 @@ import kz.innlab.starter.config.JwtIdentityProperties
 import kz.innlab.starter.config.OtpDeliveryProperties
 import kz.innlab.starter.config.TelegramGatewayProperties
 import kz.innlab.starter.config.RateLimitProperties
+import kz.innlab.starter.config.TelegramAuthProperties
 import kz.innlab.starter.config.VerificationProperties
 import kz.innlab.starter.shared.ratelimit.InMemoryRateLimiter
 import kz.innlab.starter.shared.ratelimit.RateLimiter
@@ -137,10 +138,11 @@ class AuthCoreAutoConfiguration {
         passwordEncoder: PasswordEncoder,
         verificationProperties: VerificationProperties,
         rateLimiter: RateLimiter,
-        rateLimitProperties: RateLimitProperties
+        rateLimitProperties: RateLimitProperties,
+        telegramProperties: TelegramAuthProperties
     ): VerificationCodeService = VerificationCodeService(
         verificationCodeRepository, attemptRecorder, passwordEncoder, verificationProperties,
-        rateLimiter, rateLimitProperties
+        rateLimiter, rateLimitProperties, telegramProperties
     )
 
     @Bean

@@ -5,6 +5,7 @@ import kz.innlab.starter.authentication.model.VerificationCode
 import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.authentication.repository.VerificationCodeRepository
 import kz.innlab.starter.config.RateLimitProperties
+import kz.innlab.starter.config.TelegramAuthProperties
 import kz.innlab.starter.config.VerificationProperties
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import kz.innlab.starter.shared.ratelimit.RateLimiter
@@ -35,7 +36,8 @@ class VerificationCodeService(
     private val passwordEncoder: PasswordEncoder,
     private val verificationProperties: VerificationProperties,
     private val rateLimiter: RateLimiter,
-    private val rateLimitProperties: RateLimitProperties
+    private val rateLimitProperties: RateLimitProperties,
+    private val telegramProperties: TelegramAuthProperties
 ) {
 
     companion object {
@@ -58,12 +60,41 @@ class VerificationCodeService(
         )
     }
 
-    @Transactional
+    /**
+     * Issues a code for [rawIdentifier]. The send counts against the limit of the client of the
+     * current HTTP request (none outside a request) and against the per-purpose limit.
+     *
+     * Refusals — the once-a-minute cooldown (CodeCooldownException, an IllegalStateException) and a
+     * spent send limit (RateLimitExceededException) — write nothing and leave the caller's
+     * transaction usable, so a caller may catch them and answer in its own way.
+     */
+    @Transactional(noRollbackFor = [CodeCooldownException::class, RateLimitExceededException::class])
     fun createCode(
         rawIdentifier: String,
         purpose: VerificationPurpose,
         newValue: String? = null,
         userId: UUID? = null
+    ): IssuedCode = issue(rawIdentifier, purpose, newValue, userId, currentClientAddress())
+
+    /**
+     * Like [createCode], but the per-client send limit is charged to [clientAddress] (null: no
+     * per-client limit) instead of the current request's client. For sends triggered by a
+     * server-to-server call, such as a Telegram webhook, where the HTTP client is not the user:
+     * the address is the one the user had when the flow started.
+     */
+    @Transactional(noRollbackFor = [CodeCooldownException::class, RateLimitExceededException::class])
+    fun createCodeForClient(
+        rawIdentifier: String,
+        purpose: VerificationPurpose,
+        clientAddress: String?
+    ): IssuedCode = issue(rawIdentifier, purpose, null, null, clientAddress?.let(::clientBucket))
+
+    private fun issue(
+        rawIdentifier: String,
+        purpose: VerificationPurpose,
+        newValue: String?,
+        userId: UUID?,
+        client: String?
     ): IssuedCode {
         val identifier = normalizeIdentifier(rawIdentifier, purpose)
         val now = Instant.now()
@@ -73,9 +104,9 @@ class VerificationCodeService(
                 identifier, purpose, now.minusSeconds(RATE_LIMIT_SECONDS)
             )
         ) {
-            throw IllegalStateException("Please wait before requesting a new code")
+            throw CodeCooldownException("Please wait before requesting a new code")
         }
-        checkSendAllowed(purpose)
+        checkSendAllowed(purpose, client)
 
         val code = OneTimeCodes.generate(devCodeFor(purpose), codeLengthFor(purpose))
         val hash = requireNotNull(passwordEncoder.encode(code)) { "PasswordEncoder returned null hash" }
@@ -88,7 +119,7 @@ class VerificationCodeService(
                 identifier = identifier,
                 purpose = purpose,
                 codeHash = hash,
-                expiresAt = now.plusSeconds(expiryMinutesFor(purpose) * 60),
+                expiresAt = now.plusSeconds(expirySecondsFor(purpose)),
                 newValue = newValue,
                 userId = userId
             )
@@ -102,7 +133,13 @@ class VerificationCodeService(
         )
     }
 
-    @Transactional
+    /**
+     * Redeems a code. Throws BadCredentialsException for a wrong, unknown, used or expired code and
+     * RateLimitExceededException once the guessing budget is spent. Neither leaves anything to roll
+     * back here (attempts are recorded in their own transaction), so neither dooms the caller's
+     * transaction: a caller may catch them and answer in its own error format.
+     */
+    @Transactional(noRollbackFor = [BadCredentialsException::class, RateLimitExceededException::class])
     fun verifyCode(
         verificationId: UUID,
         rawIdentifier: String,
@@ -136,14 +173,15 @@ class VerificationCodeService(
         if (record.expiresAt <= Instant.now()) {
             throw BadCredentialsException("Invalid verification code")
         }
-        if (record.attempts >= MAX_ATTEMPTS) {
+        val maxAttempts = maxAttemptsFor(record.purpose)
+        if (record.attempts >= maxAttempts) {
             throw BadCredentialsException("Invalid verification code")
         }
 
         // Count the attempt before checking the code, in its own transaction: throwing below
         // rolls the caller's transaction back, and an increment made here would go with it —
         // which is exactly why the limit never bit before.
-        if (!attemptRecorder.recordAttempt(record.id, MAX_ATTEMPTS)) {
+        if (!attemptRecorder.recordAttempt(record.id, maxAttempts)) {
             throw BadCredentialsException("Invalid verification code")
         }
 
@@ -155,12 +193,23 @@ class VerificationCodeService(
         // one-time code must not become reusable.
         // Against the hash just checked: if reissueCode replaced the code meanwhile, the old one
         // must not be redeemed.
-        if (!attemptRecorder.markUsed(record.id, record.codeHash, MAX_ATTEMPTS)) {
+        if (!attemptRecorder.markUsed(record.id, record.codeHash, maxAttempts)) {
             throw BadCredentialsException("Invalid verification code")
         }
 
         rateLimiter.reset(budgetKey)
         return record
+    }
+
+    /**
+     * Guesses left on a code that can still be redeemed, read from the committed counter; null
+     * when the code is unknown, used or expired. For flows that report the remaining attempts.
+     */
+    @Transactional(readOnly = true)
+    fun attemptsLeft(verificationId: UUID): Int? {
+        val purpose = verificationCodeRepository.findById(verificationId).orElse(null)?.purpose ?: return null
+        val attempts = verificationCodeRepository.findActiveAttempts(verificationId, Instant.now()) ?: return null
+        return (maxAttemptsFor(purpose) - attempts).coerceAtLeast(0)
     }
 
     /**
@@ -181,7 +230,7 @@ class VerificationCodeService(
         val record = verificationCodeRepository.findById(verificationId).orElse(null) ?: return null
         val now = Instant.now()
         if (record.gatewayRequestId != gatewayRequestId || record.used ||
-            record.expiresAt <= now || record.attempts >= MAX_ATTEMPTS
+            record.expiresAt <= now || record.attempts >= maxAttemptsFor(record.purpose)
         ) {
             return null
         }
@@ -189,7 +238,7 @@ class VerificationCodeService(
 
         val code = newCodeUnlike(record.codeHash, record.purpose)
         val hash = requireNotNull(passwordEncoder.encode(code)) { "PasswordEncoder returned null hash" }
-        if (verificationCodeRepository.replaceCodeIfActive(record.id, gatewayRequestId, hash, now, MAX_ATTEMPTS) != 1) {
+        if (verificationCodeRepository.replaceCodeIfActive(record.id, gatewayRequestId, hash, now, maxAttemptsFor(record.purpose)) != 1) {
             return null
         }
         return IssuedCode(
@@ -239,6 +288,9 @@ class VerificationCodeService(
         }
     }
 
+    /** The once-a-minute cooldown per identifier and purpose; still an IllegalStateException (409). */
+    class CodeCooldownException(message: String) : IllegalStateException(message)
+
     // Null outside an HTTP request (a scheduled job, a test calling the service directly).
     private fun currentClientAddress(): String? =
         (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.remoteAddr
@@ -264,16 +316,20 @@ class VerificationCodeService(
     private fun normalizeIdentifier(identifier: String, purpose: VerificationPurpose): String =
         if (purpose in EMAIL_PURPOSES) identifier.trim().lowercase(Locale.ROOT) else identifier
 
-    private fun expiryMinutesFor(purpose: VerificationPurpose): Long =
-        if (purpose == VerificationPurpose.PHONE_LOGIN || purpose == VerificationPurpose.EMAIL_LOGIN) {
-            PHONE_EXPIRY_MINUTES
-        } else {
-            DEFAULT_EXPIRY_MINUTES
-        }
+    private fun expirySecondsFor(purpose: VerificationPurpose): Long = when (purpose) {
+        VerificationPurpose.PHONE_LOGIN, VerificationPurpose.EMAIL_LOGIN -> PHONE_EXPIRY_MINUTES * 60
+        // A Telegram code lives as long as the login session it belongs to.
+        VerificationPurpose.TELEGRAM_LOGIN -> telegramProperties.sessionTtlSeconds
+        else -> DEFAULT_EXPIRY_MINUTES * 60
+    }
+
+    private fun maxAttemptsFor(purpose: VerificationPurpose): Int =
+        if (purpose == VerificationPurpose.TELEGRAM_LOGIN) telegramProperties.maxAttempts else MAX_ATTEMPTS
 
     private fun codeLengthFor(purpose: VerificationPurpose): Int = when (purpose) {
         VerificationPurpose.PHONE_LOGIN -> verificationProperties.phone.codeLength
         VerificationPurpose.EMAIL_LOGIN -> verificationProperties.emailOtp.codeLength
+        VerificationPurpose.TELEGRAM_LOGIN -> telegramProperties.codeLength
         else -> 6
     }
 
@@ -282,6 +338,7 @@ class VerificationCodeService(
         when (purpose) {
             VerificationPurpose.PHONE_LOGIN -> verificationProperties.sms.devCode
             VerificationPurpose.EMAIL_LOGIN -> verificationProperties.emailOtp.devCode
+            VerificationPurpose.TELEGRAM_LOGIN -> telegramProperties.devCode
             else -> verificationProperties.verification.devCode
         }
 }

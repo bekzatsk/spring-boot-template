@@ -8,7 +8,7 @@ import org.mockito.Mockito.mock
 class ClientBucketTest {
 
     private val service = VerificationCodeService(
-        mock(), mock(), mock(), mock(), mock(), mock()
+        mock(), mock(), mock(), mock(), mock(), mock(), mock()
     )
 
     @Test

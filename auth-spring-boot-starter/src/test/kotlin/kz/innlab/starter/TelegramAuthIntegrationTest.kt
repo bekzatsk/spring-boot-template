@@ -3,7 +3,9 @@ package kz.innlab.starter
 import kz.innlab.starter.authentication.model.TelegramSessionStatus
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.authentication.repository.TelegramAuthSessionRepository
+import kz.innlab.starter.authentication.repository.VerificationCodeRepository
 import kz.innlab.starter.authentication.service.TelegramBotService
+import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
@@ -45,6 +47,12 @@ class TelegramAuthIntegrationTest {
     @Autowired
     private lateinit var telegramAuthSessionRepository: TelegramAuthSessionRepository
 
+    @Autowired
+    private lateinit var verificationCodeRepository: VerificationCodeRepository
+
+    @Autowired
+    private lateinit var rateLimiter: RateLimiter
+
     private val mapper = JsonMapper.builder().build()
 
     private val testTelegramUserId = 123456789L
@@ -55,6 +63,10 @@ class TelegramAuthIntegrationTest {
     fun cleanUp() {
         refreshTokenRepository.deleteAll()
         telegramAuthSessionRepository.deleteAll()
+        // Codes and the guessing budget are per Telegram user and outlive a test: the once-a-minute
+        // cooldown would refuse the next test's code.
+        verificationCodeRepository.deleteAll()
+        rateLimiter.reset("otp-verify:TELEGRAM_LOGIN:$testTelegramUserId")
         userRepository.deleteAll()
     }
 
@@ -74,12 +86,16 @@ class TelegramAuthIntegrationTest {
         return { capturedCode ?: error("telegramBotService.sendMessage was not called with a code") }
     }
 
-    /** Rewinds the server-side resend cooldown so a test can resend immediately. */
+    /**
+     * Rewinds the server-side resend cooldown so a test can resend immediately: the session's own
+     * and VerificationCodeService's once-a-minute one (by dropping the code, as a minute would).
+     */
     private fun expireResendCooldown(sessionId: String) {
         val session = telegramAuthSessionRepository.findBySessionId(sessionId)
             ?: error("Session $sessionId not found")
         session.codeSentAt = Instant.now().minusSeconds(61)
         telegramAuthSessionRepository.save(session)
+        verificationCodeRepository.deleteAll()
     }
 
     private fun simulateWebhookStart(sessionId: String) {
