@@ -33,16 +33,21 @@ expect() { # <pass|message to expect> <description> <command...>
 # CHANGELOG. Maven Central is never contacted: a stub curl first on PATH answers with the HTTP
 # code in STUB_CURL_CODE, or fails like curl does without network (STUB_CURL_EXIT), and logs the
 # URLs it was asked for.
-grep -q '^\t\t<revision>' pom.xml || { echo "cannot find <revision> in pom.xml"; exit 1; }
+grep -q '<revision>[^<]*</revision>' pom.xml || { echo "cannot find <revision> in pom.xml"; exit 1; }
 
 copy_repo() { # <dir> <revision>: poms and wrapper with the given revision, fixture CHANGELOG
   mkdir -p "$1"
   (cd "$root" && tar -cf - mvnw .mvn pom.xml */pom.xml) | tar -xf - -C "$1"
-  sed -i.bak "s:^\t\t<revision>.*</revision>:\t\t<revision>$2</revision>:" "$1/pom.xml" && rm "$1/pom.xml.bak"
+  sed -i.bak "s:<revision>[^<]*</revision>:<revision>$2</revision>:" "$1/pom.xml" && rm "$1/pom.xml.bak"
   grep -qF "<revision>$2</revision>" "$1/pom.xml" || { echo "cannot set revision $2 in $1/pom.xml"; exit 1; }
   printf '# Changelog\n\n## 7.4.0\n\nNext.\n\n## 7.3.1 — 2026-01-02\n\nFixture.\n' > "$1/CHANGELOG.md"
 }
 in_dir() { local dir=$1; shift; (cd "$dir" && "$@"); }
+
+# The stub replaces every curl on PATH, including the one mvnw uses to download Maven itself on a
+# machine that has never run it (a fresh CI runner): fetch the wrapper's Maven once, with the real
+# curl, before any stubbed run.
+"$root/mvnw" -q --version > /dev/null 2>&1 || { echo "mvnw cannot start Maven"; exit 1; }
 
 stub=$work/stub-bin
 mkdir -p "$stub"
