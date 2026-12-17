@@ -16,6 +16,17 @@ set -euo pipefail
 #   - Update .idea config files
 # =============================================================================
 
+# --- Needs updating for the multi-module layout ---
+# Written for the single-module template (kz.innlab.template, src/ and one pom.xml at the root).
+# Since 0.2.0 the repository is a Maven reactor: auth-spring-boot-starter/, notification-spring-boot-starter/
+# and demo-app/, each with its own src/ and pom.xml, packages under kz.innlab.starter. Run as it is, the
+# script would find no sources and rewrite only the parent pom. Refuse instead of doing that silently.
+if [ ! -d src/main/kotlin ] && [ -f auth-spring-boot-starter/pom.xml ]; then
+    echo "rename-project.sh does not support the multi-module layout yet" >&2
+    echo "(auth-spring-boot-starter/, notification-spring-boot-starter/, demo-app/). It needs updating first." >&2
+    exit 1
+fi
+
 OLD_PACKAGE="kz.innlab.template"
 OLD_GROUP="kz.innlab"
 OLD_ARTIFACT="template"
