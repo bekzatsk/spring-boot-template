@@ -1,0 +1,121 @@
+# Release to Maven Central from Flux CI. Only the release lives here: build and test on every
+# push/PR stay in GitHub Actions (.github/workflows/ci.yml, security-scan.yml).
+#
+# Run it from Flux → CI/CD → Run pipeline on `master` with the input `version` (e.g. 0.2.0), after
+# the version bump is merged. One bundle (parent pom, auth-spring-boot-starter,
+# notification-spring-boot-starter) goes to Central and stops at VALIDATED (autoPublish=false in
+# the `release` profile); Publish stays a manual click on central.sonatype.com. Process and
+# variables: DEPLOY_MVN.md.
+#
+# Flux has no tag pipelines: the tag vX.Y.Z is pushed by hand after publishing.
+spec:
+  inputs:
+    version:
+      type: string
+      description: "Release version without the v, e.g. 0.2.0. Must equal the version of every pom on master."
+      regex: ^\d+\.\d+\.\d+$
+      # Flux validates the file on save without inputs, so an input with no default cannot be
+      # saved. 0.0.0 is never a real version: `check` refuses it before anything is built.
+      default: "0.0.0"
+---
+stages: [check, stage, deploy]
+
+variables:
+  MAVEN_OPTS: "-Dstyle.color=never"
+  RELEASE_VERSION: "$[[ inputs.version ]]"
+
+# Manual runs (Run pipeline button or API) of the default branch only. A push trigger enabled some
+# day does not start a release, and a branch without the protected variables never reaches deploy.
+workflow:
+  name: "Release $[[ inputs.version ]] to Maven Central"
+  rules:
+    - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - when: never
+
+# No `cache:`, and a local repository inside the workspace (deleted with it): a release builds from
+# what Central serves, not from a ~/.m2 that other pipelines wrote or the runner mounted.
+.release:
+  image: eclipse-temurin:25-jdk
+  tags: [linux, docker]
+  interruptible: false
+  before_script:
+    - export MAVEN_ARGS="-Dmaven.repo.local=$PWD/.m2-release/repository"
+    - |
+      missing=""
+      command -v unzip >/dev/null || missing="$missing unzip"
+      command -v gpg >/dev/null || missing="$missing gnupg"
+      if [ -n "$missing" ]; then
+        apt-get update -qq && apt-get install -y -qq --no-install-recommends $missing >/dev/null
+      fi
+
+# Version of every pom = the input, not a -SNAPSHOT, CHANGELOG.md has its section.
+check:
+  extends: .release
+  stage: check
+  timeout: 15m
+  script:
+    - test "$RELEASE_VERSION" != "0.0.0" || { echo "input version is not set - Run pipeline with version=X.Y.Z"; exit 1; }
+    - scripts/ci/check-release-version.sh "v$RELEASE_VERSION"
+
+# A dry run without credentials (empty settings) and without signing: nothing can be uploaded.
+# It shows what the real deploy would bundle before anything is sent.
+stage:
+  extends: .release
+  stage: stage
+  timeout: 30m
+  script:
+    - printf '<settings/>\n' > empty-settings.xml
+    - ./mvnw -B --no-transfer-progress -s empty-settings.xml -P release clean deploy -DskipTests -Dgpg.skip -DskipUpload=true
+    - scripts/ci/check-staged-bundle.sh "$RELEASE_VERSION"
+    - scripts/ci/check-starter-jars.sh
+
+# Blocking manual job: the pipeline reads BLOCKED until someone plays it. With the tests: a release
+# goes out only from a green build. maven-gpg-plugin signs with --pinentry-mode loopback and
+# bestPractices, taking the passphrase from MAVEN_GPG_PASSPHRASE. Secrets are only ever referenced
+# by name; no `set -x`, nothing echoes a value.
+deploy:
+  extends: .release
+  stage: deploy
+  resource_group: maven-central
+  retry: 0
+  timeout: 60m
+  manual_confirmation: "Загрузить $[[ inputs.version ]] в Maven Central? Деплой остановится на VALIDATED, Publish на central.sonatype.com — руками."
+  rules:
+    - when: manual
+      allow_failure: false
+  script:
+    - |
+      for name in CENTRAL_TOKEN_USERNAME CENTRAL_TOKEN_PASSWORD GPG_PRIVATE_KEY GPG_PASSPHRASE; do
+        eval "value=\${$name:-}"
+        test -n "$value" || { echo "переменная $name не задана или ветка не защищена (protected-переменные приходят только в защищённые ветки)"; exit 1; }
+      done
+      unset value
+    - printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+    - gpg --list-secret-keys --keyid-format long
+    # Maven reads the token from the environment when it loads the settings: no value is written to disk.
+    - |
+      cat > central-settings.xml <<'EOF'
+      <settings>
+        <servers>
+          <server>
+            <id>central</id>
+            <username>${env.CENTRAL_TOKEN_USERNAME}</username>
+            <password>${env.CENTRAL_TOKEN_PASSWORD}</password>
+          </server>
+        </servers>
+      </settings>
+      EOF
+    - export MAVEN_GPG_PASSPHRASE="$GPG_PASSPHRASE"
+    - ./mvnw -B --no-transfer-progress -s central-settings.xml clean deploy -P release
+    - |
+      echo "$RELEASE_VERSION is VALIDATED on Maven Central."
+      echo "Next: open https://central.sonatype.com/publishing/deployments, check that the deployment lists"
+      echo "auth-spring-boot-starter-parent, auth-spring-boot-starter and notification-spring-boot-starter,"
+      echo "then click Publish. After it is published, tag the release by hand:"
+      echo "  git tag v$RELEASE_VERSION $CI_COMMIT_SHA && git push origin v$RELEASE_VERSION"
+  artifacts:
+    name: surefire-reports
+    paths:
+      - "*/target/surefire-reports/"
+    when: always
+    expire_in: 30 days
