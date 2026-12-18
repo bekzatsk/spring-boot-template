@@ -11,7 +11,8 @@ import java.time.Instant
  *
  * Message numbers are the mailbox's own (IMAP sequence numbers in the default); an implementation
  * over another API maps its ids onto them. HTML bodies returned by [getMessage] come from outside
- * senders and must be sanitized before they are returned — see [InboundHtmlSanitizer].
+ * senders: the inbox endpoint cleans them with [InboundHtmlSanitizer] whatever the reader returns;
+ * an implementation called directly should clean them too, as [ImapService] does.
  */
 interface MailboxReader {
 

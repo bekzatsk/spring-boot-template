@@ -10,6 +10,7 @@ import kz.innlab.starter.notification.dto.MailSendResponse
 import kz.innlab.starter.notification.dto.MailHistoryResponse
 import kz.innlab.starter.notification.dto.SendEmailRequest
 import kz.innlab.starter.notification.service.EmailAttachment
+import kz.innlab.starter.notification.service.InboundHtmlSanitizer
 import kz.innlab.starter.notification.service.MailHistoryService
 import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.MailboxReader
@@ -112,7 +113,10 @@ class MailController(
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<EmailMessageResponse> {
         val msg = mailboxReader.getMessage(messageNumber)
-        return ResponseEntity.ok(EmailMessageResponse.from(msg))
+        // Cleaned here as well as in ImapService: a consumer's MailboxReader may return the HTML of
+        // an outside sender as it came, and this endpoint must never pass it on uncleaned.
+        val clean = msg.copy(htmlBody = msg.htmlBody?.let(InboundHtmlSanitizer::sanitize))
+        return ResponseEntity.ok(EmailMessageResponse.from(clean))
     }
 
     @PreAuthorize("hasRole('ADMIN')")

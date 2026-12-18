@@ -71,7 +71,9 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `MailboxReader` bean to read the mailbox through the Gmail API, Microsoft Graph or another API.
   The MIME walk moved to `MimeMessageParser` and the HTML cleaning to `InboundHtmlSanitizer`
   (both plain objects, not beans), so such a reader can reuse them. `ImapService` builds its
-  `Session` once instead of on every call.
+  `Session` once instead of on every call. `GET /api/v1/mail/inbox/{n}` cleans the HTML body with
+  `InboundHtmlSanitizer` whatever the reader returns, so a consumer's reader that forgets to clean
+  an outside sender's HTML cannot pass it to the admin client.
 
 ### Fixed
 
