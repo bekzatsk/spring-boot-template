@@ -3,6 +3,7 @@ package kz.innlab.starter.authentication.service
 import kz.innlab.starter.authentication.dto.ReauthCodeResponse
 import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.shared.event.DomainEvents
+import kz.innlab.starter.shared.password.PasswordPolicy
 import kz.innlab.starter.shared.util.normalizeToE164
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.User
@@ -34,7 +35,8 @@ class AccountManagementService(
     private val refreshTokenRevoker: RefreshTokenRevoker,
     private val domainEvents: DomainEvents,
     private val reauthenticationService: ReauthenticationService,
-    private val passwordRecoveryService: PasswordRecoveryService
+    private val passwordRecoveryService: PasswordRecoveryService,
+    private val passwordPolicy: PasswordPolicy
 ) {
 
     @Deprecated(
@@ -75,6 +77,8 @@ class AccountManagementService(
      */
     @Transactional
     fun changePassword(userId: UUID, currentPassword: String, newPassword: String) {
+        // First: a refused new password must not spend a current-password attempt.
+        passwordPolicy.check(newPassword)
         val user = userRepository.requireById(userId)
 
         if (AuthProvider.LOCAL !in user.providers || user.passwordHash == null) {

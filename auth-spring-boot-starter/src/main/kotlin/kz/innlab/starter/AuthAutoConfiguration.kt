@@ -19,6 +19,7 @@ import kz.innlab.starter.config.MailProperties
 import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.config.OpenApiConfig
 import kz.innlab.starter.config.OtpDeliveryProperties
+import kz.innlab.starter.config.PasswordProperties
 import kz.innlab.starter.config.MethodSecurityConfig
 import kz.innlab.starter.config.ProductionSafetyConfig
 import kz.innlab.starter.config.RsaKeyConfig
@@ -69,7 +70,8 @@ import org.springframework.context.annotation.Import
     ConsoleFallbackProperties::class,
     LegacyConsoleFallbackProperties::class,
     OtpDeliveryProperties::class,
-    TelegramGatewayProperties::class
+    TelegramGatewayProperties::class,
+    PasswordProperties::class
 )
 @Import(
     // feature beans

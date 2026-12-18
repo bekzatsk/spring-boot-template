@@ -1,6 +1,7 @@
 package kz.innlab.starter
 
 import kz.innlab.starter.config.AuthTokenProperties
+import kz.innlab.starter.config.PasswordProperties
 import kz.innlab.starter.config.TelegramAuthProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -21,7 +22,8 @@ class ConfigurationPropertiesValidationTest {
     @Configuration
     @EnableConfigurationProperties(
         AuthTokenProperties::class,
-        TelegramAuthProperties::class
+        TelegramAuthProperties::class,
+        PasswordProperties::class
     )
     class PropertiesConfig
 
@@ -62,6 +64,32 @@ class ConfigurationPropertiesValidationTest {
     @Test
     fun `a zero attempt limit fails startup`() {
         runner().withPropertyValues("app.auth.telegram.max-attempts=0").run { context ->
+            assertThat(context).hasFailed()
+        }
+    }
+
+    @Test
+    fun `password length defaults to 10-128 and is configurable`() {
+        runner().run { context ->
+            val password = context.getBean(PasswordProperties::class.java)
+            assertThat(password.minLength).isEqualTo(10)
+            assertThat(password.maxLength).isEqualTo(128)
+        }
+        runner().withPropertyValues("app.auth.password.min-length=8").run { context ->
+            assertThat(context.getBean(PasswordProperties::class.java).minLength).isEqualTo(8)
+        }
+    }
+
+    @Test
+    fun `a password minimum above the maximum fails startup`() {
+        runner().withPropertyValues("app.auth.password.min-length=20", "app.auth.password.max-length=16").run { context ->
+            assertThat(context).hasFailed()
+        }
+    }
+
+    @Test
+    fun `a zero password minimum fails startup`() {
+        runner().withPropertyValues("app.auth.password.min-length=0").run { context ->
             assertThat(context).hasFailed()
         }
     }

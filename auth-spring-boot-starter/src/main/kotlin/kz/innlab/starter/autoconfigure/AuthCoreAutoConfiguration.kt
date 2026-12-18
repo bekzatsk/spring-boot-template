@@ -58,6 +58,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import kz.innlab.starter.config.PasswordProperties
+import kz.innlab.starter.shared.password.LengthPasswordPolicy
+import kz.innlab.starter.shared.password.PasswordPolicy
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.oauth2.jwt.JwtEncoder
 import java.util.Optional
@@ -87,6 +90,15 @@ class AuthCoreAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     fun rateLimiter(): RateLimiter = InMemoryRateLimiter()
+
+    /**
+     * Length bounds from `app.auth.password.*`; declare a [PasswordPolicy] bean to add rules
+     * (a breached-password list, say). Checked wherever a password is set, never at login.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    fun passwordPolicy(passwordProperties: PasswordProperties): PasswordPolicy =
+        LengthPasswordPolicy(passwordProperties)
 
     /**
      * In-process delivery through Spring application events. Declare a [DomainEventPublisher] bean
@@ -246,10 +258,11 @@ class AuthCoreAutoConfiguration {
         passwordEncoder: PasswordEncoder,
         refreshTokenRevoker: RefreshTokenRevoker,
         rateLimiter: RateLimiter,
-        domainEvents: DomainEvents
+        domainEvents: DomainEvents,
+        passwordPolicy: PasswordPolicy
     ): PasswordRecoveryService = PasswordRecoveryService(
         userRepository, verificationCodeService, codeDispatcher, passwordEncoder,
-        refreshTokenRevoker, rateLimiter, domainEvents
+        refreshTokenRevoker, rateLimiter, domainEvents, passwordPolicy
     )
 
     @Bean
@@ -262,10 +275,11 @@ class AuthCoreAutoConfiguration {
         refreshTokenRevoker: RefreshTokenRevoker,
         domainEvents: DomainEvents,
         reauthenticationService: ReauthenticationService,
-        passwordRecoveryService: PasswordRecoveryService
+        passwordRecoveryService: PasswordRecoveryService,
+        passwordPolicy: PasswordPolicy
     ): AccountManagementService = AccountManagementService(
         userRepository, verificationCodeService, codeDispatcher, passwordEncoder,
-        refreshTokenRevoker, domainEvents, reauthenticationService, passwordRecoveryService
+        refreshTokenRevoker, domainEvents, reauthenticationService, passwordRecoveryService, passwordPolicy
     )
 
     // --- web layer ---

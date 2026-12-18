@@ -671,7 +671,7 @@ class AccountManagementIntegrationTest {
         mockMvc.perform(
             post("/api/v1/users/me/change-password")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"currentPassword": "anything", "newPassword": "anything"}""")
+                .content("""{"currentPassword": "anything", "newPassword": "anything-long"}""")
         )
             .andExpect(status().isUnauthorized)
     }

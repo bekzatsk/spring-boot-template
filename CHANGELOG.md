@@ -2,7 +2,31 @@
 
 ## 0.2.3
 
-No changes yet.
+### Added
+
+- `PasswordPolicy` (`kz.innlab.starter.shared.password`): one replaceable rule for every new
+  password. The services check it wherever a password is set — `LocalAuthService.register`,
+  `AccountManagementService.changePassword`, `PasswordRecoveryService.resetPassword`,
+  `AdminUserService.createUser` and `AdminUserService.updatePassword` — before hashing and before
+  anything changes, so a consumer calling a service directly cannot skip it. A refusal throws
+  `PasswordPolicyViolationException` and answers HTTP 400 with its message in the usual error format.
+  The default bean `passwordPolicy` is `LengthPasswordPolicy`; declare your own `PasswordPolicy`
+  bean to replace it (a breached-password list, say). See README, "Password policy".
+- `app.auth.password.min-length` (default 10, at least 1) and `app.auth.password.max-length`
+  (default 128), bound to `PasswordProperties`; a minimum above the maximum fails startup.
+
+### Changed
+
+- **The default minimum password length rose from 8 to 10 characters.** Passwords of 8–9 characters
+  set earlier keep working at login: the policy applies only when a password is set. To keep 8, set
+  `app.auth.password.min-length=8`.
+- The request DTOs (`LocalRegisterRequest`, `ChangePasswordRequest`, `ResetPasswordRequest`,
+  `AdminCreateUserRequest`, `AdminUpdatePasswordRequest`) no longer carry `@Size(min = 8, max = 128)`;
+  only `PasswordPolicy` checks the length. The error message now names the configured bounds
+  (`Password must be 10-128 characters`).
+- Constructors of `LocalAuthService`, `AccountManagementService`, `PasswordRecoveryService` and
+  `AdminUserService` take a `PasswordPolicy` as their last parameter; this matters only to an
+  application that builds those beans by hand.
 
 ## 0.2.2 — 2026-12-18
 

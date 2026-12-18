@@ -1,5 +1,6 @@
 package kz.innlab.starter.user.service
 
+import kz.innlab.starter.shared.password.PasswordPolicy
 import kz.innlab.starter.shared.security.FreshLoginGuard
 import kz.innlab.starter.shared.event.DomainEvents
 import kz.innlab.starter.user.event.UserContactChangedEvent
@@ -33,7 +34,8 @@ class AdminUserService(
     private val auditLogRepository: AdminAuditLogRepository,
     private val freshLoginGuard: FreshLoginGuard,
     private val roleService: RoleService,
-    private val domainEvents: DomainEvents
+    private val domainEvents: DomainEvents,
+    private val passwordPolicy: PasswordPolicy
 ) {
 
     companion object {
@@ -88,6 +90,7 @@ class AdminUserService(
     ): User {
         // Here, not in a controller: consumers call the service directly.
         freshLoginGuard.requireFreshLogin()
+        passwordPolicy.check(rawPassword)
         roleService.requireKnown(roles.orEmpty())
         if (userRepository.findByEmailIgnoreCase(email) != null) {
             throw IllegalStateException("Email already registered")
@@ -118,6 +121,7 @@ class AdminUserService(
     @Transactional
     fun updatePassword(adminId: UUID, targetId: UUID, newPassword: String, temporary: Boolean): User {
         freshLoginGuard.requireFreshLogin()
+        passwordPolicy.check(newPassword)
         val user = findById(targetId)
         user.changePassword(passwordEncoder.encode(newPassword)!!, temporary)
         user.linkProvider(AuthProvider.LOCAL)

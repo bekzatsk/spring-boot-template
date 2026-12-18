@@ -29,6 +29,9 @@ app:
       bundle-id: ${APPLE_BUNDLE_ID:com.example.app}
     local:
       enabled: ${AUTH_LOCAL_ENABLED:true}
+    # password:
+    #   min-length: 10   # default; applies when a password is set, never at login
+    #   max-length: 128
     email-verification:
       enabled: ${AUTH_EMAIL_VERIFICATION_ENABLED:true}
     phone:

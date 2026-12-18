@@ -43,6 +43,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import kz.innlab.starter.shared.password.PasswordPolicy
 import org.springframework.security.authentication.AuthenticationManager
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.oauth2.jwt.JwtDecoder
@@ -75,11 +76,12 @@ class AuthProvidersAutoConfiguration {
             authTokenProperties: AuthTokenProperties,
             rateLimiter: RateLimiter,
             rateLimitProperties: RateLimitProperties,
-            userProvisioningService: UserProvisioningService
+            userProvisioningService: UserProvisioningService,
+            passwordPolicy: PasswordPolicy
         ): LocalAuthService = LocalAuthService(
             authenticationManager, userRepository, passwordEncoder, authTokenIssuer,
             verificationCodeService, codeDispatcher, authTokenProperties, rateLimiter,
-            rateLimitProperties, userProvisioningService
+            rateLimitProperties, userProvisioningService, passwordPolicy
         )
 
         @Bean
