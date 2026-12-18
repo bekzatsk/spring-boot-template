@@ -27,7 +27,9 @@ import java.util.UUID
         "spring.datasource.password=",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.jpa.properties.hibernate.default_schema=auth"
+        "spring.jpa.properties.hibernate.default_schema=auth",
+        // the notification entities live in schema notification, which nothing else creates on H2
+        "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true"
     ]
 )
 @ActiveProfiles("dev")

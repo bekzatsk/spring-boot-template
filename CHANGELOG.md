@@ -28,6 +28,28 @@
   `AdminUserService` take a `PasswordPolicy` as their last parameter; this matters only to an
   application that builds those beans by hand.
 
+### Changed (breaking for direct SQL)
+
+- **The notification tables move to their own PostgreSQL schema `notification`.** With
+  `notification-spring-boot-starter` on the classpath, the first start on 0.2.3 moves
+  `device_tokens`, `notification_history`, `notification_topics`, `notification_preferences` and
+  `mail_history` from `auth` to `notification` (`ALTER TABLE … SET SCHEMA`; rows, indexes,
+  constraints and the foreign keys to `auth.users` move with them). The module has its own Flyway
+  (bean `notificationFlyway`, migrations `classpath:db/migration-notification`, history
+  `notification.flyway_schema_history`), run after `authFlyway` and before JPA. The released
+  migrations V1–V21 of `migration-auth` are unchanged; an application without the notification
+  module keeps the empty tables in `auth`, as before.
+  - Queries, reports/BI, `GRANT`s and backups that name `auth.device_tokens`, `auth.mail_history`
+    and the other three tables must switch to `notification.*`.
+  - The application's database role needs the `CREATE` privilege on the database: Flyway creates
+    the `notification` schema, and without it the start fails.
+  - A pre-existing, non-empty `notification` schema without a Flyway history stops the start
+    (`baselineOnMigrate` is off on purpose: a baseline would mark the move applied and leave the
+    tables in `auth`). Rename that schema or move its objects first.
+  - Rolling back to 0.2.2 after the move does not work by itself: move the five tables back with
+    `ALTER TABLE notification.<table> SET SCHEMA auth;` first (and drop `notification.flyway_schema_history`
+    if the move is to run again later).
+
 ## 0.2.2 — 2026-12-18
 
 Message broker seams, SOLID fixes and bug fixes. Bean names and URLs are unchanged (`NotificationController`

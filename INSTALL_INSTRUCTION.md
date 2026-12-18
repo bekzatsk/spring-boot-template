@@ -130,7 +130,7 @@
 > 2. Свой `SecurityFilterChain` **не обязателен**: цепочка starter-а покрывает приложение (проверено тестом с приложением без своей цепочки). Добавляй свою с узким `securityMatcher` только для путей с другими правилами.
 > 3. JVM **25** с Kotlin **2.5.0**.
 > 4. Starter (≥ 0.1.5) не везёт `application*.yaml` — вся конфигурация твоя. Без своих файлов действуют дефолты из кода (порт 8080, БД не задана).
-> 5. У starter-а свой Flyway: схема `auth`, миграции `classpath:db/migration-auth`. Твои миграции — отдельно в `db/migration/`. Не перемешивай.
+> 5. У starter-а свой Flyway: схема `auth`, миграции `classpath:db/migration-auth`; у модуля notification — свой (схема `notification`, `classpath:db/migration-notification`). Твои миграции — отдельно в `db/migration/`. Не перемешивай. Flyway сам создаёт схемы — роли БД приложения нужно право `CREATE` на базу.
 > 6. `spring-boot-starter-actuator` идёт транзитивно → `/actuator/health` доступен из коробки, остальные actuator-эндпоинты — только `ROLE_ADMIN`.
 
 
@@ -1238,7 +1238,7 @@ interface EmailService {
 }
 ```
 
-| Метод | Запись в `auth.mail_history` | Требует `userId` из `auth.users` |
+| Метод | Запись в `notification.mail_history` | Требует `userId` из `auth.users` |
 |---|---|---|
 | `MailService.send()` | нет | нет |
 | `MailService.sendEmail()` | **да** (возвращает `UUID`) | **да** (FK constraint) |
@@ -1264,7 +1264,7 @@ class OrderNotifier(private val mailService: MailService) {
             textBody = "Your order is on the way.",
             htmlBody = "<h1>Order $orderId</h1><p>Shipped!</p>"
         )
-        // mailId сохранён в auth.mail_history
+        // mailId сохранён в notification.mail_history
         // user может посмотреть историю через GET /api/v1/mail/history
     }
 }
@@ -1380,9 +1380,9 @@ spring:
     locations: classpath:db/migration   # ТВОИ миграции
 ```
 
-Auth-starter поднимает **отдельный** `Flyway`-bean (`authFlyway`) на `classpath:db/migration-auth` (schema `auth`) — не нужно прописывать его в свой `locations`. Не клади свои миграции в `db/migration-auth` и наоборот.
+Auth-starter поднимает **отдельный** `Flyway`-bean (`authFlyway`) на `classpath:db/migration-auth` (schema `auth`), notification-starter — ещё один (`notificationFlyway`) на `classpath:db/migration-notification` (schema `notification`, запускается после `authFlyway`) — не нужно прописывать их в свой `locations`. Не клади свои миграции в `db/migration-auth` / `db/migration-notification` и наоборот.
 
-Migrations V1–V20, all in `auth-spring-boot-starter`. Never edit a starter migration in your database history: a changed checksum stops Flyway. Tables created by starter (schema `auth`): `users`, `user_providers`, `user_provider_ids`, `user_roles`, `user_required_actions`, `roles`, `refresh_tokens`, `verification_codes`, `telegram_auth_sessions`, `device_tokens`, `notification_history`, `notification_topics`, `notification_preferences`, `mail_history`, `admin_audit_log`. The notification tables are created by the core's migrations, so they exist even without `notification-spring-boot-starter` — that is expected.
+Core migrations V1–V21 in `auth-spring-boot-starter`, notification migrations (V1, own history `notification.flyway_schema_history`) in `notification-spring-boot-starter`. Never edit a starter migration in your database history: a changed checksum stops Flyway. Tables created by starter (schema `auth`): `users`, `user_providers`, `user_provider_ids`, `user_roles`, `user_required_actions`, `roles`, `refresh_tokens`, `verification_codes`, `telegram_auth_sessions`, `admin_audit_log`. The notification tables (`device_tokens`, `notification_history`, `notification_topics`, `notification_preferences`, `mail_history`) are created in `auth` by the core's migrations, so they exist even without `notification-spring-boot-starter` — that is expected; with the module, its Flyway moves them into schema `notification` (since 0.2.3). Flyway creates the schemas, so the database role needs `CREATE` on the database.
 
 ---
 

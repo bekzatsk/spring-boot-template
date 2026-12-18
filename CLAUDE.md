@@ -20,7 +20,7 @@ docker compose up -d
 # A postgres_data volume created with other credentials needs `docker compose down -v`
 SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run
 
-# Run all tests of every module (H2 in-memory, no Docker needed): 516 tests — core 380, notification 134, demo-app 2; ~2 min
+# Run all tests of every module (H2 in-memory, no Docker needed): 523 tests — core 380, notification 141, demo-app 2; ~2 min
 ./mvnw clean verify
 
 # Run the tests of one module
@@ -123,9 +123,17 @@ Each module has its own tests under `<module>/src/test/kotlin`; the consumer-pos
 
 ## Database Migrations
 
-Flyway migrations in `auth-spring-boot-starter/src/main/resources/db/migration-auth/` (V1 through V21), applied to the `auth` schema by the starter's own Flyway bean (`AuthFlywayConfig`). They include the notification tables (`device_tokens`, `notification_*`, `mail_history`), so those exist even without the notification module. Dev profile has `clean-on-validation-error: true`; prod uses strict validation. **Never edit a migration that shipped in a release** — every database that applied it fails checksum validation; add a new version instead. V3, V4, V10, V14 and V18 create or alter notification tables; they, V13 and every other released migration stay in `migration-auth` unchanged, even though the notification code moved. Future notification migrations get their own folder in the notification module and their own Flyway history table (ASB-11), not new versions in `migration-auth`.
+Two folders, two Flyway beans, two history tables:
+- **Core** — `auth-spring-boot-starter/src/main/resources/db/migration-auth/` (V1 through V21), schema `auth`, history `auth.flyway_schema_history`, bean `authFlyway` (`AuthFlywayConfig`, `baselineOnMigrate(true)`). V3, V4, V10, V14 and V18 create or alter the notification tables in `auth`; they stay there unchanged, so the tables exist (empty, in `auth`) even without the notification module.
+- **Notification** — `notification-spring-boot-starter/src/main/resources/db/migration-notification/`, schema `notification`, history `notification.flyway_schema_history`, bean `notificationFlyway` (`notification/config/NotificationFlywayConfig`, imported by `NotificationAutoConfiguration`, same `@ConditionalOnClass(Flyway)` / `spring.flyway.enabled` conditions). Its V1 moves `device_tokens`, `notification_history`, `notification_topics`, `notification_preferences`, `mail_history` from `auth` to `notification` (`ALTER TABLE IF EXISTS … SET SCHEMA`; indexes, constraints and the FKs to `auth.users` move with them). The notification entities are `schema = "notification"`.
 
-The test suite never executes migrations (H2 `create-drop`), so a broken migration passes `./mvnw test`. CI (`.github/workflows/ci.yml`) has a separate job that applies every migration to PostgreSQL 18 and fails if any entity table lacks a `version` column — when adding a new entity, add its table to that job's `entity_tables` list.
+Order: `notificationFlyway` is `@DependsOn("authFlyway")` (the tables to move and `auth.users` must exist); both run before JPA because Boot's `FlywayAutoConfiguration` (always present via `spring-boot-starter-flyway`) imports `DatabaseInitializationDependencyConfigurer`, which makes `entityManagerFactory` depend on every `Flyway` bean. `NotificationFlywayContractTest` pins both.
+
+`notificationFlyway` has **`baselineOnMigrate(false)`** on purpose: with a baseline, a non-empty `notification` schema without history would get V1 marked applied and the tables would silently stay in `auth`; instead Flyway refuses to start. Flyway creates the schemas (`createSchemas(true)`), so the database role needs `CREATE` on the database.
+
+**The core never references the notification tables** — not in code, not in new migrations: new notification changes are new versions in `migration-notification`, never in `migration-auth`. Dev profile has `clean-on-validation-error: true`; prod uses strict validation. **Never edit a migration that shipped in a release** — every database that applied it fails checksum validation; add a new version instead.
+
+The test suite never executes migrations (H2 `create-drop`; the shared test `application.yaml` creates the `AUTH` and `NOTIFICATION` schemas in the H2 `INIT`), so a broken migration passes `./mvnw test`. CI (`.github/workflows/ci.yml`, job "Flyway migrations on PostgreSQL") builds the starters and runs `scripts/ci/ApplyMigrations.java`, which applies the migrations to PostgreSQL 18 through the real `authFlyway` and `notificationFlyway` factory methods — the core alone first (`--core-only`), a row in every notification table while it is in `auth` (`seed-before-notification-move.sql`), then both; `check-notification-move.sql` fails unless the rows moved and the foreign keys to `auth.users` are declared `ON DELETE CASCADE` and enforced across the schemas; runs it again and fails if anything is applied the second time; fails unless the five notification tables are in `notification` and none in `auth`; and fails if any entity table lacks a `version` column — when adding a new entity, add its `(schema, table)` pair to that job's `entity_tables` list.
 
 ## Releasing
 

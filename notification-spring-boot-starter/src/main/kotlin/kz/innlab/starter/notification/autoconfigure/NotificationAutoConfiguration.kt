@@ -12,6 +12,7 @@ import kz.innlab.starter.notification.config.DeviceTokenProperties
 import kz.innlab.starter.notification.config.FirebaseConfig
 import kz.innlab.starter.notification.config.MailConfig
 import kz.innlab.starter.notification.config.NotificationConfig
+import kz.innlab.starter.notification.config.NotificationFlywayConfig
 import kz.innlab.starter.notification.repository.DeviceTokenRepository
 import kz.innlab.starter.notification.security.NotificationAuthorizationRules
 import kz.innlab.starter.notification.repository.MailHistoryRepository
@@ -51,6 +52,9 @@ import org.springframework.context.annotation.Import
  * `smtpMailService`, `externalMailService`) have to exist by the time the no-op and console
  * defaults are considered, or both would be registered.
  *
+ * The module's tables live in the `notification` schema, migrated by its own Flyway
+ * (`notificationFlyway`, [NotificationFlywayConfig]) after the core's.
+ *
  * The beans that implement a core port are `@Fallback` for that port, so a consumer's own
  * `DeviceRegistrationRevoker` or `EmailService` wins over them as it wins over the core defaults.
  */
@@ -60,6 +64,7 @@ import org.springframework.context.annotation.Import
     NotificationConfig::class,
     MailConfig::class,
     FirebaseConfig::class,
+    NotificationFlywayConfig::class,
     NotificationProductionSafetyConfiguration::class
 )
 class NotificationAutoConfiguration {
