@@ -201,7 +201,7 @@ scripts/ci/check-staged-bundle.sh 0.X.Y   # target/central-publishing/central-bu
 #### 2. Environment
 
 ```bash
-export JAVA_HOME="$(/usr/libexec/java_home -v 25)"   # Project baseline: Java 25 + Kotlin 2.4.21
+export JAVA_HOME="$(/usr/libexec/java_home -v 25)"   # Project baseline: Java 25 + Kotlin 2.5.0
 export GPG_TTY=$(tty)                                 # needed for gpg pinentry loopback
 export MAVEN_GPG_PASSPHRASE="$(security find-generic-password -a gpg -s maven-gpg -w)"
 ```
@@ -271,7 +271,7 @@ hand.
 | `Do not store passphrase in any file (disk or SCM repository)…` | `gpg.passphrase` is still in `~/.m2/settings.xml` (or `-Dgpg.passphrase` on the command line) | Remove it; export `MAVEN_GPG_PASSPHRASE` from the Keychain (step 2) |
 | `gpg: signing failed: Inappropriate ioctl for device` | Pinentry can't reach TTY | `export GPG_TTY=$(tty)` before deploy |
 | `Failed to deploy: version already exists` | Re-publishing same version | Raise `revision` to the next patch `-SNAPSHOT` — Maven Central forbids overwrite |
-| `Unsupported class file major version` | Java/Kotlin do not match project baseline | `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"` and use Kotlin 2.4.21 |
+| `Unsupported class file major version` | Java/Kotlin do not match project baseline | `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"` and use Kotlin 2.5.0 |
 | Sonatype validation: `missing javadoc` | Plugin not bound | Verify the `release` profile's `empty-javadoc-jar` execution (`maven-jar-plugin`, classifier `javadoc`, directory `.empty-javadoc`) |
 | CI (deploy): `переменная … не задана или ветка не защищена` / `gpg: signing failed: No secret key` | Variable missing in Flux CI/CD → Secrets, or the pipeline ran on a branch that is not protected | Add it as a protected organization variable; run the pipeline on `master` |
 | CI: `401` / `Unauthorized` from the central-publishing plugin | `CENTRAL_TOKEN_USERNAME`/`CENTRAL_TOKEN_PASSWORD` wrong or revoked | Generate a new user token on central.sonatype.com, update both variables in Flux |

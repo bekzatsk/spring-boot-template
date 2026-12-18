@@ -9,7 +9,7 @@ Two artifacts, published together under one version:
 | `kz.innlab:auth-spring-boot-starter` | Authentication, users, roles, admin API, one-time codes, every Flyway migration | Always |
 | `kz.innlab:notification-spring-boot-starter` | Push (Firebase), topics, notification preferences and history, the mail API (`/api/v1/mail`), the IMAP inbox, `mail_history`. Depends on the core | Only if you use push or the mail API |
 
-**Stack:** Spring Boot 4.2.0 / Kotlin 2.4.21 / Java 25 / PostgreSQL 18 / Flyway / Firebase Admin SDK
+**Stack:** Spring Boot 4.2.0 / Kotlin 2.5.0 / Java 25 / PostgreSQL 18 / Flyway / Firebase Admin SDK
 
 ---
 
@@ -871,7 +871,7 @@ Production profiles are `prod` and `production` by default (`app.security.produc
 
     <properties>
         <java.version>25</java.version>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
     </properties>
 
     <dependencies>

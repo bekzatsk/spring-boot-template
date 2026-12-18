@@ -58,7 +58,7 @@
 		     here. -->
 		<revision>0.2.2-SNAPSHOT</revision>
 		<java.version>25</java.version>
-		<kotlin.version>2.4.21</kotlin.version>
+		<kotlin.version>2.5.0</kotlin.version>
 		<!-- Only demo-app is runnable: `./mvnw -pl demo-app -am spring-boot:run` would otherwise try
 		     to run the starters, which have no main class. demo-app switches it back on. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
@@ -120,18 +120,18 @@
 			<dependency>
 				<groupId>com.googlecode.libphonenumber</groupId>
 				<artifactId>libphonenumber</artifactId>
-				<version>9.0.43</version>
+				<version>9.0.45</version>
 			</dependency>
 			<!-- Twilio SDK for WhatsApp + SMS OTP delivery -->
 			<dependency>
 				<groupId>com.twilio.sdk</groupId>
 				<artifactId>twilio</artifactId>
-				<version>13.2.0</version>
+				<version>13.3.0</version>
 			</dependency>
 			<dependency>
 				<groupId>com.google.api-client</groupId>
 				<artifactId>google-api-client</artifactId>
-				<version>2.9.2</version>
+				<version>2.9.4</version>
 			</dependency>
 			<!-- Firebase Admin SDK for push notifications -->
 			<dependency>
