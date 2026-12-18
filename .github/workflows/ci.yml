@@ -85,8 +85,19 @@ jobs:
           echo "MIGRATIONS_CP=notification-spring-boot-starter/target/classes:$(cat "$RUNNER_TEMP/classpath.txt")" >> "$GITHUB_ENV"
 
       # Through AuthFlywayConfig.authFlyway and NotificationFlywayConfig.notificationFlyway
-      # themselves, core first, as the application context runs them: the core's migrations into
-      # auth, then notification's V1 moves the notification tables into their own schema.
+      # themselves, core first, as the application context runs them. First the core alone — the
+      # database as 0.2.2 left it, notification tables in auth — with a row in each table, then both
+      # Flyways: notification's V1 moves the tables, with their rows, into their own schema.
+      - name: Apply the core's migrations (a 0.2.2 database)
+        env:
+          PGPASSWORD: ci
+        run: java -cp "$MIGRATIONS_CP" scripts/ci/ApplyMigrations.java jdbc:postgresql://localhost:5432/ci postgres --core-only
+
+      - name: Put a row in every notification table while it is in auth
+        env:
+          PGPASSWORD: ci
+        run: psql -h localhost -U postgres -d ci -v ON_ERROR_STOP=1 -f scripts/ci/seed-before-notification-move.sql
+
       - name: Apply every migration in order
         env:
           PGPASSWORD: ci
@@ -117,6 +128,13 @@ jobs:
             exit 1
           fi
           echo "All notification tables are in schema notification, none in auth."
+
+      # Tables in notification with their rows, foreign keys to auth.users declared with
+      # ON DELETE CASCADE and enforced across the schemas (orphan refused, cascade removes rows).
+      - name: Fail unless the move kept the rows and the foreign keys to auth.users
+        env:
+          PGPASSWORD: ci
+        run: psql -h localhost -U postgres -d ci -v ON_ERROR_STOP=1 -f scripts/ci/check-notification-move.sql
 
       - name: Fail if an entity table lost its version column
         env:
