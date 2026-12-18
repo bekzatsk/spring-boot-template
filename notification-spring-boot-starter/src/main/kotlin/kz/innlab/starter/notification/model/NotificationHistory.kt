@@ -10,7 +10,7 @@ import java.time.Instant
 import java.util.UUID
 
 @Entity
-@Table(name = "notification_history", schema = "auth")
+@Table(name = "notification_history", schema = "notification")
 class NotificationHistory(
     @Column(name = "user_id", nullable = false)
     val userId: UUID,
