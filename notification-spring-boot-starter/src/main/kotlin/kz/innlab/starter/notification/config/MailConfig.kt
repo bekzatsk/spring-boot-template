@@ -115,5 +115,5 @@ class MailConfig {
 
     @Bean
     @ConditionalOnMissingBean(MailService::class)
-    fun consoleMailService(): ConsoleMailService = ConsoleMailService()
+    fun consoleMailService(mailSendPolicy: MailSendPolicy): ConsoleMailService = ConsoleMailService(mailSendPolicy)
 }
