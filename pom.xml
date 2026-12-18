@@ -56,7 +56,7 @@
 		     as X.Y.Z-SNAPSHOT; the release pipeline builds it with -Drevision=X.Y.Z
 		     (scripts/ci/check-release-version.sh). After a release, raise it to the next -SNAPSHOT
 		     here. -->
-		<revision>0.2.2-SNAPSHOT</revision>
+		<revision>0.2.3-SNAPSHOT</revision>
 		<java.version>25</java.version>
 		<kotlin.version>2.5.0</kotlin.version>
 		<!-- Only demo-app is runnable: `./mvnw -pl demo-app -am spring-boot:run` would otherwise try

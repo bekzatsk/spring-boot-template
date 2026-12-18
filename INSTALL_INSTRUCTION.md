@@ -1,6 +1,6 @@
 # Installation Guide
 
-> ## ⛔ Do not use 0.1.0 — use 0.2.0
+> ## ⛔ Do not use 0.1.0 — use 0.2.2
 >
 > **0.1.0 ships with cookie authentication dead.** `AuthCookieWriter` is not registered by the
 > auto-configuration, and every component injects it optionally, so the application starts clean,
@@ -8,10 +8,10 @@
 > effect in that release, whatever you set it through (yaml, env, `SPRING_APPLICATION_JSON`).
 >
 > 0.1.0 stays on Maven Central because Central is immutable; treat it as withdrawn. Version 0.1.1
-> fixed cookie authentication; current **0.2.0** contains that fix plus Spring Boot 4.2.0,
-> Java 25, Kotlin 2.4.21 and configurable email/phone OTP. 0.1.4–0.1.6 are security releases
+> fixed cookie authentication; current **0.2.2** contains that fix plus Spring Boot 4.2.0,
+> Java 25, Kotlin 2.5.0 and configurable email/phone OTP. 0.1.4–0.1.6 are security releases
 > with breaking changes and migrations V14–V16; read their CHANGELOG.md entries before upgrading.
-> **0.1.4 and earlier carry `application-dev.yaml` (fixed `123456` codes) inside the jar** — use 0.2.0.
+> **0.1.4 and earlier carry `application-dev.yaml` (fixed `123456` codes) inside the jar** — use 0.2.2.
 > The 0.0.x upgrade steps below still apply.
 >
 > Check your deployment with:
@@ -186,13 +186,13 @@
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>auth-spring-boot-starter</artifactId>
-            <version>0.2.0</version>
+            <version>0.2.2</version>
         </dependency>
         <!-- Только если нужны push, топики, preferences или почтовый API / IMAP (та же версия).
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>notification-spring-boot-starter</artifactId>
-            <version>0.2.0</version>
+            <version>0.2.2</version>
         </dependency>
         -->
 
@@ -458,7 +458,7 @@ cd /path/to/{projectName}/backend && ./mvnw spring-boot:run
 
 ## 1. Publish Starter
 
-> **Текущая версия:** `0.2.0` — `kz.innlab:auth-spring-boot-starter` и `kz.innlab:notification-spring-boot-starter` (публикуются вместе, с parent pom `kz.innlab:auth-spring-boot-starter-parent`).
+> **Текущая версия:** `0.2.2` — `kz.innlab:auth-spring-boot-starter` и `kz.innlab:notification-spring-boot-starter` (публикуются вместе; parent pom `kz.innlab:auth-spring-boot-starter-parent` с 0.2.1 не публикуется).
 > Если ты **используешь** starter — переходи к §2. Эта секция нужна только если ты **форкнул** его и публикуешь свой вариант.
 
 ### Option A: Maven Central (canonical, no extra config for consumers)
@@ -521,7 +521,7 @@ cd auth-starter
 ./mvnw clean install -DskipTests
 ```
 
-Both starters (and the build's parent pom) go to `~/.m2/repository` (at the `revision` in the parent `pom.xml`, `0.2.2-SNAPSHOT` on `master` until 0.2.2 is released; every installed pom carries the resolved version, not `${revision}`). Works only on your machine.
+Both starters (and the build's parent pom) go to `~/.m2/repository` (at the `revision` in the parent `pom.xml`, `0.2.3-SNAPSHOT` on `master` until 0.2.3 is released; every installed pom carries the resolved version, not `${revision}`). Works only on your machine.
 
 ### Option C: GitHub Packages
 
@@ -622,13 +622,13 @@ Both starters (and the build's parent pom) go to `~/.m2/repository` (at the `rev
 <dependency>
     <groupId>kz.innlab</groupId>
     <artifactId>auth-spring-boot-starter</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.2</version>
 </dependency>
 <!-- Только для push / почтового API -->
 <dependency>
     <groupId>kz.innlab</groupId>
     <artifactId>notification-spring-boot-starter</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.2</version>
 </dependency>
 <!-- Только для кодов по SMTP без notification-модуля -->
 <dependency>
@@ -673,8 +673,8 @@ repositories {
 }
 
 dependencies {
-    implementation("kz.innlab:auth-spring-boot-starter:0.2.0")
-    implementation("kz.innlab:notification-spring-boot-starter:0.2.0") // только для push / почтового API
+    implementation("kz.innlab:auth-spring-boot-starter:0.2.2")
+    implementation("kz.innlab:notification-spring-boot-starter:0.2.2") // только для push / почтового API
 }
 ```
 
@@ -697,8 +697,8 @@ repositories {
 }
 
 dependencies {
-    implementation 'kz.innlab:auth-spring-boot-starter:0.2.0'
-    implementation 'kz.innlab:notification-spring-boot-starter:0.2.0' // только для push / почтового API
+    implementation 'kz.innlab:auth-spring-boot-starter:0.2.2'
+    implementation 'kz.innlab:notification-spring-boot-starter:0.2.2' // только для push / почтового API
 }
 ```
 

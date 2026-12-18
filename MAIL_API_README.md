@@ -10,7 +10,7 @@
 > <dependency>
 >   <groupId>kz.innlab</groupId>
 >   <artifactId>notification-spring-boot-starter</artifactId>
->   <version>0.2.0</version>
+>   <version>0.2.2</version>
 > </dependency>
 > ```
 >

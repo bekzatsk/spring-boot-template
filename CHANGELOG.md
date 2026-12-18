@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.2.2
+## 0.2.3
+
+No changes yet.
+
+## 0.2.2 — 2026-12-18
 
 Message broker seams, SOLID fixes and bug fixes. Bean names and URLs are unchanged (`NotificationController`
 is split, and its bean name stays with the send endpoints — see **Changed**). Constructors
@@ -221,7 +225,7 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   delegates to `AdminUserService` and still writes no audit record; call
   `AdminUserService.createUser(adminId, …)` instead. To be removed in the next minor release.
 
-## 0.2.1
+## 0.2.1 — 2026-12-17
 
 Release-only changes: the code and the API of both starters are the same as in 0.2.0.
 **Consumers change nothing** — the coordinates stay `kz.innlab:auth-spring-boot-starter` and

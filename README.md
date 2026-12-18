@@ -13,7 +13,7 @@ Two artifacts, published together under one version:
 
 ---
 
-Current version: **`0.2.0`** — the first with two artifacts; upgrading from `0.1.x` is described in
+Current version: **`0.2.2`**. `0.2.0` was the first with two artifacts; upgrading from `0.1.x` is described in
 [CHANGELOG.md](CHANGELOG.md#upgrading-from-01x). **Do not use `0.1.0`** — cookie authentication is dead in it
 (`Set-Cookie` is never sent, silently); see [CHANGELOG.md](CHANGELOG.md).
 
@@ -22,7 +22,7 @@ Upgrading from `0.0.x`? The `0.1.x` line carries five breaking changes and three
 
 **0.1.4 and earlier ship `application-dev.yaml` inside the jar**, with fixed `123456` login codes:
 an application running with the `dev` profile and no `application-dev.yaml` of its own accepts them.
-Upgrade to `0.2.0`.
+Upgrade to `0.2.2`.
 
 **0.1.7 and earlier never send one-time-code emails through the built-in SMTP or external mail
 service**: the request answers 200 and no email leaves, with nothing in the log. Fixed in `0.1.8`.
@@ -45,21 +45,21 @@ The starter is published to **Maven Central** — no extra repository or credent
 <dependency>
   <groupId>kz.innlab</groupId>
   <artifactId>auth-spring-boot-starter</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.2</version>
 </dependency>
 <!-- Only for push notifications, topics, preferences or the mail API / IMAP inbox -->
 <dependency>
   <groupId>kz.innlab</groupId>
   <artifactId>notification-spring-boot-starter</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.2</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("kz.innlab:auth-spring-boot-starter:0.2.0")
-implementation("kz.innlab:notification-spring-boot-starter:0.2.0") // only for push / mail API
+implementation("kz.innlab:auth-spring-boot-starter:0.2.2")
+implementation("kz.innlab:notification-spring-boot-starter:0.2.2") // only for push / mail API
 ```
 
 Keep both on the same version. Without the notification starter the core runs on its own: no
@@ -77,7 +77,7 @@ cd auth-starter
 ```
 
 This installs both starters (and the parent pom of the build, which only the local reactor needs)
-at the repository's version (`0.2.2-SNAPSHOT` on `master` until 0.2.2 is released) into
+at the repository's version (`0.2.3-SNAPSHOT` on `master` until 0.2.3 is released) into
 `~/.m2/repository`.
 
 ### 2. Configure `application.yaml`
@@ -878,13 +878,13 @@ Production profiles are `prod` and `production` by default (`app.security.produc
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>auth-spring-boot-starter</artifactId>
-            <version>0.2.0</version>
+            <version>0.2.2</version>
         </dependency>
         <!-- Add for push notifications or the mail API; same version as the core.
         <dependency>
             <groupId>kz.innlab</groupId>
             <artifactId>notification-spring-boot-starter</artifactId>
-            <version>0.2.0</version>
+            <version>0.2.2</version>
         </dependency>
         -->
     </dependencies>
