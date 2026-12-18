@@ -18,6 +18,7 @@ import kz.innlab.starter.user.service.UserService
 import kz.innlab.starter.user.service.PropertyRegistrationPolicy
 import kz.innlab.starter.user.service.RegistrationPolicy
 import kz.innlab.starter.shared.event.DomainEvents
+import kz.innlab.starter.shared.password.PasswordPolicy
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -63,10 +64,11 @@ class UserAutoConfiguration {
         auditLogRepository: AdminAuditLogRepository,
         freshLoginGuard: FreshLoginGuard,
         roleService: RoleService,
-        domainEvents: DomainEvents
+        domainEvents: DomainEvents,
+        passwordPolicy: PasswordPolicy
     ): AdminUserService = AdminUserService(
         userRepository, passwordEncoder, refreshTokenRevoker, auditLogRepository, freshLoginGuard,
-        roleService, domainEvents
+        roleService, domainEvents, passwordPolicy
     )
 
     @Bean

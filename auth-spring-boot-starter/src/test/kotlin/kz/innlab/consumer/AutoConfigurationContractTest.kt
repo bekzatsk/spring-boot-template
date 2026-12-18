@@ -49,6 +49,7 @@ import kz.innlab.starter.user.service.NoOpDeviceRegistrationRevoker
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.JavaMailSenderImpl
 import kz.innlab.starter.shared.client.ClientAddressResolver
+import kz.innlab.starter.shared.password.PasswordPolicy
 import kz.innlab.starter.shared.ratelimit.RateLimiter
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
 import kz.innlab.starter.shared.event.DomainEventPublisher
@@ -122,7 +123,8 @@ class AutoConfigurationContractTest {
         RateLimiter::class,
         DomainEventPublisher::class,
         DomainEvents::class,
-        RegistrationPolicy::class
+        RegistrationPolicy::class,
+        PasswordPolicy::class
     )
 
     /** Registered because the shared test configuration enables these providers. */
@@ -195,6 +197,7 @@ class AutoConfigurationContractTest {
             DeviceRegistrationRevoker::class,
             DomainEventPublisher::class,
             RegistrationPolicy::class,
+            PasswordPolicy::class,
             // telegram is enabled by the shared test configuration
             TelegramBotService::class
         )

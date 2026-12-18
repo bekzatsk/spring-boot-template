@@ -3,6 +3,7 @@ package kz.innlab.starter.authentication.service
 import kz.innlab.starter.authentication.model.VerificationPurpose
 import kz.innlab.starter.shared.event.DomainEvents
 import kz.innlab.starter.shared.ratelimit.RateLimiter
+import kz.innlab.starter.shared.password.PasswordPolicy
 import kz.innlab.starter.user.event.UserPasswordChangedEvent
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.repository.UserRepository
@@ -30,7 +31,8 @@ class PasswordRecoveryService(
     // say) must run on a password reset too.
     private val refreshTokenRevoker: RefreshTokenRevoker,
     private val rateLimiter: RateLimiter,
-    private val domainEvents: DomainEvents
+    private val domainEvents: DomainEvents,
+    private val passwordPolicy: PasswordPolicy
 ) {
 
     /**
@@ -60,6 +62,8 @@ class PasswordRecoveryService(
      */
     @Transactional
     fun resetPassword(verificationId: UUID, email: String, code: String, newPassword: String) {
+        // First: a refused password neither spends a verify attempt nor consumes the code.
+        passwordPolicy.check(newPassword)
         verificationCodeService.verifyCode(verificationId, email, VerificationPurpose.FORGOT_PASSWORD, code)
 
         val user = userRepository.findByEmailIgnoreCase(email)

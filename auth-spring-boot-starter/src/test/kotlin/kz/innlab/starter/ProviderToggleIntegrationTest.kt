@@ -49,7 +49,7 @@ class ProviderToggleIntegrationTest {
         mockMvc.perform(
             post("/api/v1/auth/local/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"email":"test@test.com","password":"12345678"}""")
+                .content("""{"email":"test@test.com","password":"1234567890"}""")
         ).andExpect(status().isNotFound)
             .andExpect(jsonPath("$.status").value(404))
     }
@@ -59,7 +59,7 @@ class ProviderToggleIntegrationTest {
         mockMvc.perform(
             post("/api/v1/auth/local/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"email":"test@test.com","password":"12345678"}""")
+                .content("""{"email":"test@test.com","password":"1234567890"}""")
         ).andExpect(status().isNotFound)
             .andExpect(jsonPath("$.status").value(404))
     }

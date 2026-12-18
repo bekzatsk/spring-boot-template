@@ -16,6 +16,7 @@ import kz.innlab.starter.config.AuthTokenProperties
 import kz.innlab.starter.config.RateLimitProperties
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import kz.innlab.starter.shared.ratelimit.RateLimiter
+import kz.innlab.starter.shared.password.PasswordPolicy
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -33,12 +34,14 @@ class LocalAuthService(
     private val authTokenProperties: AuthTokenProperties,
     private val rateLimiter: RateLimiter,
     private val rateLimitProperties: RateLimitProperties,
-    private val userProvisioningService: UserProvisioningService
+    private val userProvisioningService: UserProvisioningService,
+    private val passwordPolicy: PasswordPolicy
 ) {
 
     /** Register a new LOCAL email+password user. Existing accounts require a separate, authenticated linking flow. */
     @Transactional
     fun register(email: String, rawPassword: String, name: String?): AuthResponse {
+        passwordPolicy.check(rawPassword)
         if (userRepository.findByEmailIgnoreCase(email) != null) {
             throw IllegalStateException("Email already registered")
         }

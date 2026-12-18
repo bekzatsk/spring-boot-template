@@ -8,6 +8,7 @@ import org.springframework.security.access.AccessDeniedException
 import kz.innlab.starter.shared.error.ErrorResponse
 import kz.innlab.starter.shared.error.ForbiddenOperationException
 import kz.innlab.starter.shared.error.ResourceNotFoundException
+import kz.innlab.starter.shared.password.PasswordPolicyViolationException
 import kz.innlab.starter.shared.ratelimit.RateLimitExceededException
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
@@ -57,6 +58,13 @@ class AuthExceptionHandler {
             ErrorResponse(error = "Bad Request", message = "Malformed or incomplete request body", status = 400)
         )
     }
+
+    /** The policy's message is written for the client — a consumer's policy included. */
+    @ExceptionHandler(PasswordPolicyViolationException::class)
+    fun handlePasswordPolicy(ex: PasswordPolicyViolationException): ResponseEntity<ErrorResponse> =
+        ResponseEntity.badRequest().body(
+            ErrorResponse(error = "Bad Request", message = ex.message ?: "Password does not meet the policy", status = 400)
+        )
 
     @ExceptionHandler(BadCredentialsException::class)
     fun handleBadCredentials(ex: BadCredentialsException): ResponseEntity<ErrorResponse> =
