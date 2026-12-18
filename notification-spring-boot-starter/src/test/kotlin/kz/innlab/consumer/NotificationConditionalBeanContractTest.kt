@@ -102,8 +102,10 @@ class NotificationJobPublisherOverrideTest {
     }
 
     @Test
-    fun `mail job publisher exists only with SMTP mail and gives way to a consumer one`() {
+    fun `mail job publisher exists only with a mail transport and gives way to a consumer one`() {
         consumerContextRunner("app.mail.enabled=true")
+            .run { assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.AsyncMailJobPublisher::class.java) }
+        consumerContextRunner("app.mail.external.base-url=http://127.0.0.1:1")
             .run { assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.AsyncMailJobPublisher::class.java) }
         consumerContextRunner("app.mail.enabled=false")
             .run { assertThat(it).doesNotHaveBean(kz.innlab.starter.notification.service.MailJobPublisher::class.java) }
@@ -114,6 +116,28 @@ class NotificationJobPublisherOverrideTest {
             .run {
                 assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.MailJobPublisher::class.java)
                 assertThat(it.getBean(kz.innlab.starter.notification.service.SmtpMailService::class.java)).isNotNull
+            }
+    }
+
+    /** The external HTTP service is tracked mail like SMTP: same dispatcher, publisher and history. */
+    @Test
+    fun `external mail goes through the dispatcher and the job publisher`() {
+        val jobs = java.util.concurrent.CopyOnWriteArrayList<kz.innlab.starter.notification.service.MailJob>()
+        consumerContextRunner("app.mail.external.base-url=http://127.0.0.1:1", "app.mail.enabled=true")
+            .withBean("brokerMailJobPublisher", kz.innlab.starter.notification.service.MailJobPublisher::class.java, {
+                kz.innlab.starter.notification.service.MailJobPublisher { jobs += it }
+            })
+            .run {
+                assertThat(it).hasNotFailed()
+                assertThat(it.getBean(kz.innlab.starter.notification.service.MailService::class.java))
+                    .isInstanceOf(kz.innlab.starter.notification.service.ExternalMailService::class.java)
+                assertThat(it).hasSingleBean(kz.innlab.starter.notification.service.MailTransport::class.java)
+                assertThat(it).doesNotHaveBean(kz.innlab.starter.notification.service.SmtpMailService::class.java)
+                assertThat(it.getBean("mailDispatcher")).isInstanceOf(kz.innlab.starter.notification.service.MailDispatcher::class.java)
+
+                val id = it.getBean(kz.innlab.starter.notification.service.MailService::class.java)
+                    .sendEmail(java.util.UUID.randomUUID(), "user@example.com", "Subject", "text")
+                assertThat(jobs.map { job -> job.historyId }).containsExactly(id)
             }
     }
 }

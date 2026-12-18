@@ -3,6 +3,13 @@ package kz.innlab.starter.notification.service
 import java.util.UUID
 
 interface MailService {
+    /**
+     * Whether this service can send attachments. The mail API checks it before the request is
+     * charged to the sender's quota and answers 400 when it cannot; a service without attachment
+     * support also refuses them itself, for callers that skip the check.
+     */
+    val supportsAttachments: Boolean get() = true
+
     fun send(
         to: String,
         subject: String,

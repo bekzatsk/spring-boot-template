@@ -436,7 +436,7 @@ starter keeps calling the port without knowing which broker is behind it.
 |---|---|---|---|
 | `DomainEventPublisher` (core) | `user.registered`, `user.deleted`, `user.password-changed`, `user.contact-changed`, `user.roles-changed` | Spring `ApplicationEventPublisher` (`@EventListener`) | — |
 | `PushJobPublisher` (notification) | single, multicast and topic push (`PushJob`) | `@Async` on `authStarterTaskExecutor` | `NotificationDispatcher.dispatch(job)` |
-| `MailJobPublisher` (notification, SMTP) | tracked mail from `/api/v1/mail/send` and `MailService.sendEmail` (`MailJob`) | `@Async` on `authStarterTaskExecutor`, with retries | `MailDispatcher.dispatch(job)` |
+| `MailJobPublisher` (notification, SMTP or external HTTP service) | tracked mail from `/api/v1/mail/send` and `MailService.sendEmail` (`MailJob`) | `@Async` on `authStarterTaskExecutor`, with retries | `MailDispatcher.dispatch(job)` |
 
 Every port is called **after the transaction commits**, so a broker never receives an event or a job
 for a rolled-back change, and broker I/O never runs inside a database transaction. A

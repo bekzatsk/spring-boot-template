@@ -68,6 +68,11 @@ class MailController(
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<MailSendResponse> {
         val userId = UUID.fromString(jwt.subject)
+        // A client error, not a 500: the configured mail service cannot carry attachments. The
+        // message names no setting — the caller cannot change the server's configuration.
+        if (files.isNotEmpty() && !mailService.supportsAttachments) {
+            throw IllegalArgumentException("Attachments cannot be sent by this application")
+        }
         mailSendPolicy.enforceSendAllowed(userId)
         mailSendPolicy.validateAttachments(files)
         val attachments = files.map { file ->
