@@ -205,6 +205,10 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `ExternalMailService` (`MailSendPolicy` before `verificationEmailMessages`), `MailController`
   (`MailService, MailboxReader, MailHistoryService` — no `MailSendPolicy`, `MailboxReader` instead
   of `ImapService`).
+- Dependencies: Kotlin 2.4.21 → 2.5.0, libphonenumber 9.0.43 → 9.0.45, Twilio SDK 13.2.0 → 13.3.0,
+  google-api-client 2.9.2 → 2.9.4; Maven wrapper 3.9.9 → 3.10.3. CI actions: `actions/checkout` v7,
+  `actions/setup-java` v5, `actions/upload-artifact` v6, `osv-scanner-action` v2.7.1. A consumer
+  compiling against the starters with Kotlin 2.4 still reads their metadata; 2.5 is recommended.
 
 ### Deprecated
 
