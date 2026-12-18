@@ -278,5 +278,5 @@ fun createPhoneUserAndLogin(rawPhone: String): AuthResponse {
 - **Phone users have `email = ""`, not `null`** (partial unique index `WHERE email != ''`).
 - **Always normalize phone** with `normalizeToE164()` before `findOrCreatePhoneUser` / `findByPhone` — else duplicates.
 - **Access control is via `requiredActions`** (JWT claim + `RequiredActionFilter`), not the `emailVerified` flag directly.
-- **Your migrations** go in `classpath:db/migration`; starter's are `classpath:db/migration-auth` (schema `auth`) via a separate `authFlyway` bean — don't mix.
+- **Your migrations** go in `classpath:db/migration`; starter's are `classpath:db/migration-auth` (schema `auth`) via a separate `authFlyway` bean, and the notification module's `classpath:db/migration-notification` (schema `notification`) via `notificationFlyway` — don't mix.
 - **Protect any endpoint you build** that creates users — add a `SecurityFilterChain` with `hasRole("ADMIN")` (see INSTALL §0).

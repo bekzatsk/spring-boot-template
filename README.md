@@ -113,7 +113,10 @@ app:
 ```
 
 The starter auto-configures everything else. It runs its own Flyway migrations into the `auth`
-schema (`classpath:db/migration-auth`), separate from your application's migrations.
+schema (`classpath:db/migration-auth`), separate from your application's migrations; the
+notification module runs its own into the `notification` schema (`classpath:db/migration-notification`).
+Flyway creates both schemas, so the application's database role needs the `CREATE` privilege on the
+database.
 
 **The starter ships no `application*.yaml`** (since 0.1.5): every setting comes from your
 application, and anything you do not set uses the defaults in the property tables below. Without a
@@ -165,7 +168,8 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run
 The `postgres_data` volume keeps the credentials it was first created with. After changing
 `DB_USERNAME`/`DB_PASSWORD`/`DB_NAME`, recreate it with `docker compose down -v` (this deletes the data).
 
-Flyway migrations run automatically and create all required tables in the `auth` schema.
+Flyway migrations run automatically and create all required tables in the `auth` schema (and, with
+the notification module, the `notification` schema).
 
 ---
 
@@ -785,8 +789,8 @@ keystore, outside production profiles, RSA keys are generated in-memory and chan
 
 ## Database Schema
 
-The starter's Flyway migrations (`classpath:db/migration-auth`, V1 through V17) create these tables
-in the `auth` schema:
+The core's Flyway migrations (`classpath:db/migration-auth`, V1 through V21, history
+`auth.flyway_schema_history`) create these tables in the `auth` schema:
 
 ```
 users                    — id, email, name, picture, password_hash, phone, email_verified, telegram ids, version
@@ -798,13 +802,24 @@ user_required_actions    — user_id, action (VERIFY_EMAIL|UPDATE_PASSWORD|VERIF
 refresh_tokens           — id, user_id, token_hash, expires_at, revoked, used_at, authenticated_at
 verification_codes       — id, user_id, identifier, purpose, code_hash, expires_at, attempts
 telegram_auth_sessions   — Telegram login sessions
+admin_audit_log          — admin changes to users
+```
+
+The notification tables live in the `notification` schema:
+
+```
 device_tokens            — id, user_id, platform, fcm_token (unique), device_id
 notification_history     — sent notifications
 notification_topics      — push topics
 notification_preferences — per-user channel preferences
 mail_history             — sent mail
-admin_audit_log          — admin changes to users
 ```
+
+They are created in `auth` by the core's released migrations, and the notification module's own
+Flyway (`classpath:db/migration-notification`, history `notification.flyway_schema_history`, run
+after the core's) moves them into `notification` on its first run (since 0.2.3). Without the
+notification module they stay, empty, in `auth`. Direct SQL, reports, `GRANT`s and backups address
+them as `notification.<table>`; their foreign keys to `auth.users` work across the schemas.
 
 All primary keys are UUID v7 (time-ordered, RFC 9562). Entity tables carry a `version` column for
 optimistic locking.
