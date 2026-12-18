@@ -92,8 +92,10 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `MailJobPublisher`, with retries. A late answer (`MailOutcomeUnknownException`) is not retried, so
   an email is not delivered twice; the row stays `PENDING`.
 - `ExternalMailService` dropped attachments silently: the external service's API takes none, so a
-  message with attachments is now refused with `UnsupportedOperationException` before anything is
-  saved or sent.
+  message with attachments is now refused before anything is saved or sent:
+  `POST /api/v1/mail/send/with-attachments` answers 400 without charging the sender's quota, and a
+  direct `MailService` call gets `UnsupportedOperationException`. `MailService` has a new
+  `supportsAttachments` property (default `true`) that the endpoint checks.
 - `MailDispatcher` saved the same detached `mail_history` row after every attempt; the row is
   versioned, so after one failed attempt every later save failed the version check, and an email
   that succeeded on retry, or failed for good, stayed `PENDING` with the first attempt count.

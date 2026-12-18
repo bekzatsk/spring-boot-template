@@ -1,11 +1,13 @@
 package kz.innlab.starter
 
 import com.sun.net.httpserver.HttpServer
+import kz.innlab.starter.authentication.service.TokenService
 import kz.innlab.starter.notification.model.MailStatus
 import kz.innlab.starter.notification.repository.MailHistoryRepository
 import kz.innlab.starter.notification.service.ExternalMailService
 import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.PushService
+import kz.innlab.starter.user.model.Role
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -14,9 +16,15 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.net.InetSocketAddress
@@ -31,6 +39,7 @@ import java.util.concurrent.Executors
  * transactions, the default async [kz.innlab.starter.notification.service.MailJobPublisher].
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 class ExternalMailTrackingIntegrationTest {
 
     companion object {
@@ -75,6 +84,12 @@ class ExternalMailTrackingIntegrationTest {
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
+
+    @Autowired
+    private lateinit var mockMvc: MockMvc
+
+    @Autowired
+    private lateinit var tokenService: TokenService
 
     @BeforeEach
     fun reset() {
@@ -144,5 +159,29 @@ class ExternalMailTrackingIntegrationTest {
         }
         Thread.sleep(500)
         assertTrue(requests.isEmpty(), "HTTP call made for a rolled-back transaction: $requests")
+    }
+
+    @Test
+    fun `attachments over the external service are refused with 400 before anything is saved or sent`() {
+        // The external service takes no attachments: the API answers 400, not 500, and the refused
+        // request neither stores a history row (so it costs no quota) nor reaches the service.
+        val token = tokenService.generateAccessToken(UUID.randomUUID(), setOf(Role.USER, Role.ADMIN))
+        val email = MockMultipartFile(
+            "email", "", MediaType.APPLICATION_JSON_VALUE,
+            """{"to": "recipient@example.com", "subject": "S", "textBody": "B"}""".toByteArray()
+        )
+        val file = MockMultipartFile("files", "a.txt", "text/plain", "hello".toByteArray())
+
+        mockMvc.perform(
+            multipart("/api/v1/mail/send/with-attachments")
+                .file(email)
+                .file(file)
+                .header("Authorization", "Bearer $token")
+        )
+            .andExpect(status().isBadRequest)
+
+        Thread.sleep(200)
+        assertEquals(0, mailHistoryRepository.count())
+        assertTrue(requests.isEmpty(), "HTTP call made for a refused email: $requests")
     }
 }

@@ -29,6 +29,8 @@ abstract class TrackedMailService(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    override val supportsAttachments: Boolean get() = mailTransport.supportsAttachments
+
     /** One attempt on the calling thread, untracked; see [MailTransport.send] for what it throws. */
     override fun send(
         to: String,
