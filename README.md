@@ -503,6 +503,30 @@ fun registrationPolicy() = RegistrationPolicy { _, email ->
 }
 ```
 
+### Password Policy
+
+Every place that sets a password — registration, change password, reset by code, admin create and
+admin password update — asks the `PasswordPolicy` bean before hashing. The check runs in the
+services, so a consumer calling `AdminUserService` or `LocalAuthService` directly gets it too; login
+never checks it, so a password set under an older, lower minimum keeps working. The default
+(`LengthPasswordPolicy`) demands `app.auth.password.min-length` (10) to `max-length` (128)
+characters. A refusal is `PasswordPolicyViolationException`, answered with HTTP 400 and its message.
+
+Replace it to add your own rules — for example a list of breached passwords. Keep a length ceiling:
+an unbounded input makes the hash expensive.
+
+```kotlin
+@Bean
+fun passwordPolicy(passwordProperties: PasswordProperties): PasswordPolicy {
+    val lengths = LengthPasswordPolicy(passwordProperties)
+    val breached = loadBreachedPasswords()  // your list, e.g. a Set<String> from a file
+    return PasswordPolicy { raw ->
+        lengths.check(raw)
+        if (raw.lowercase() in breached) throw PasswordPolicyViolationException("This password appeared in a data breach")
+    }
+}
+```
+
 ### Adding Your Own Secured Endpoints
 
 The starter configures Spring Security with JWT. Your endpoints are secured by default. To allow
@@ -594,6 +618,8 @@ be set through its standard environment variable (`app.auth.local.enabled` →
 |----------|---------|-------------|
 | `app.auth.local.enabled` | `true` | Email + password auth |
 | `app.auth.registration.enabled` | `true` | Self-registration (admins can always create users) |
+| `app.auth.password.min-length` | `10` | Fewest characters of a new password (at least 1); applies when a password is set, never at login |
+| `app.auth.password.max-length` | `128` | Most characters of a new password; must not be below `min-length` |
 | `app.auth.google.enabled` | `false` | Google sign-in |
 | `app.auth.google.client-id` | — | Google OAuth2 client ID |
 | `app.auth.google.link-by-verified-email` | `false` | Google sign-in links an existing account with the same Google-verified email instead of answering 409. Never for an account with an unverified email or an admin |
