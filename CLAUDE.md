@@ -20,7 +20,7 @@ docker compose up -d
 # A postgres_data volume created with other credentials needs `docker compose down -v`
 SPRING_PROFILES_ACTIVE=dev ./mvnw -pl demo-app -am spring-boot:run
 
-# Run all tests of every module (H2 in-memory, no Docker needed): 491 tests — core 366, notification 123, demo-app 2; ~2 min
+# Run all tests of every module (H2 in-memory, no Docker needed): 502 tests — core 366, notification 134, demo-app 2; ~2 min
 ./mvnw clean verify
 
 # Run the tests of one module

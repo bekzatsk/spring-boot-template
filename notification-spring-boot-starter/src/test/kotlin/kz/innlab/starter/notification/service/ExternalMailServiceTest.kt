@@ -62,7 +62,10 @@ class ExternalMailServiceTest {
         val transport = ExternalMailTransport(properties)
         val dispatcher = MailDispatcher(transport, historyRepository, properties)
         // Synchronous stand-in for the async default: the test reads the outcome right after.
-        return ExternalMailService(transport, historyRepository, AfterCommitRunner(), MailJobPublisher(dispatcher::dispatch))
+        return ExternalMailService(
+            transport, historyRepository, AfterCommitRunner(), MailJobPublisher(dispatcher::dispatch),
+            MailSendPolicy(historyRepository, properties)
+        )
     }
 
     @AfterEach

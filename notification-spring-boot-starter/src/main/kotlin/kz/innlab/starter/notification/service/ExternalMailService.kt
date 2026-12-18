@@ -15,7 +15,8 @@ class ExternalMailService(
     mailHistoryRepository: MailHistoryRepository,
     afterCommitRunner: AfterCommitRunner,
     mailJobPublisher: MailJobPublisher,
+    mailSendPolicy: MailSendPolicy,
     verificationEmailMessages: VerificationEmailMessages = DefaultVerificationEmailMessages()
 ) : TrackedMailService(
-    externalMailTransport, mailHistoryRepository, afterCommitRunner, verificationEmailMessages, mailJobPublisher
+    externalMailTransport, mailHistoryRepository, afterCommitRunner, verificationEmailMessages, mailJobPublisher, mailSendPolicy
 )

@@ -2,7 +2,8 @@
 
 ## 0.2.2
 
-Message broker seams, SOLID fixes and bug fixes. Bean names and URLs are unchanged. Constructors
+Message broker seams, SOLID fixes and bug fixes. Bean names and URLs are unchanged (`NotificationController`
+is split, and its bean name stays with the send endpoints — see **Changed**). Constructors
 of some starter classes changed (see **Changed**); this matters only to an application that builds
 those beans by hand. A patch release, not a minor one, by the owner's decision: no application uses
 0.2.x yet.
@@ -64,6 +65,15 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   `findOrCreatePhoneUser`, `findOrCreateEmailOtpUser`, `findOrCreateTelegramUser`,
   `telegramUserHasPhone`) and `register`, split out of `UserService`, which keeps `findById`.
   Declare a bean of this name to change how sign-in finds or creates users.
+- `MailboxReader` (notification): the port behind the admin inbox endpoints (`listInbox`,
+  `getMessage`, `markRead`, `markUnread`). `ImapService` implements it and stays the default under
+  the bean name `imapService`, now `@ConditionalOnMissingBean(MailboxReader::class)`: declare a
+  `MailboxReader` bean to read the mailbox through the Gmail API, Microsoft Graph or another API.
+  The MIME walk moved to `MimeMessageParser` and the HTML cleaning to `InboundHtmlSanitizer`
+  (both plain objects, not beans), so such a reader can reuse them. `ImapService` builds its
+  `Session` once instead of on every call. `GET /api/v1/mail/inbox/{n}` cleans the HTML body with
+  `InboundHtmlSanitizer` whatever the reader returns, so a consumer's reader that forgets to clean
+  an outside sender's HTML cannot pass it to the admin client.
 
 ### Fixed
 
@@ -174,6 +184,27 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   and `phoneFrom(record)`. `VerificationCodeService` and `TelegramGatewayReportService` no longer
   list purposes in `when` chains, so a new purpose is one enum entry. Codes, lifetimes, attempt
   limits and dev codes of the existing purposes are unchanged.
+- `NotificationController` is split into `DeviceTokenController` (device tokens and topic
+  subscriptions), `PushSendController` (sending and history) and
+  `NotificationPreferenceController`; URLs, JSON and the admin rules are unchanged. The class
+  `NotificationController` is gone. `PushSendController` keeps the bean name
+  `notificationController`, so a reference to that name still finds the send endpoints; the other
+  two are the new beans `deviceTokenController` and `notificationPreferenceController`.
+  `NotificationPreferenceResponse.from(map)` builds the preferences answer; the default for a
+  channel without a row lives only in `NotificationPreferenceService`.
+- The mail-send quota and attachment caps (`MailSendPolicy`, `app.mail.limits.*`) are applied by
+  the tracked mail service (`TrackedMailService.sendEmail`, i.e. `SmtpMailService` and
+  `ExternalMailService`) and by the built-in `ConsoleMailService` (now built with the
+  `MailSendPolicy` bean), not by `MailController`: a call to `MailService.sendEmail` that does not
+  come through HTTP is held to them too. The HTTP answers are unchanged (409 over the quota, 400
+  over an attachment cap), and attachments the service cannot carry are still refused with 400
+  before the quota is looked at, without being charged to it. A consumer's own `MailService`
+  enforces these limits itself, if it wants them — `MailSendPolicy` is a bean it can call. Signature
+  and constructor changes: `MailSendPolicy.validateAttachments(attachments: List<EmailAttachment>)`
+  (was `List<MultipartFile>`; the controller converts the files), `SmtpMailService` /
+  `ExternalMailService` (`MailSendPolicy` before `verificationEmailMessages`), `MailController`
+  (`MailService, MailboxReader, MailHistoryService` — no `MailSendPolicy`, `MailboxReader` instead
+  of `ImapService`).
 
 ### Deprecated
 

@@ -10,10 +10,10 @@ import kz.innlab.starter.notification.dto.MailSendResponse
 import kz.innlab.starter.notification.dto.MailHistoryResponse
 import kz.innlab.starter.notification.dto.SendEmailRequest
 import kz.innlab.starter.notification.service.EmailAttachment
-import kz.innlab.starter.notification.service.ImapService
+import kz.innlab.starter.notification.service.InboundHtmlSanitizer
 import kz.innlab.starter.notification.service.MailHistoryService
-import kz.innlab.starter.notification.service.MailSendPolicy
 import kz.innlab.starter.notification.service.MailService
+import kz.innlab.starter.notification.service.MailboxReader
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -35,12 +35,13 @@ import java.util.UUID
 @RequestMapping("/api/v1/mail")
 class MailController(
     private val mailService: MailService,
-    private val imapService: ImapService,
-    private val mailHistoryService: MailHistoryService,
-    private val mailSendPolicy: MailSendPolicy
+    private val mailboxReader: MailboxReader,
+    private val mailHistoryService: MailHistoryService
 ) {
 
     // --- Send email ---
+    // The quota and attachment caps (MailSendPolicy) are applied by the mail service itself, so a
+    // call that does not come through here is held to them too.
 
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/send")
@@ -49,7 +50,6 @@ class MailController(
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<MailSendResponse> {
         val userId = UUID.fromString(jwt.subject)
-        mailSendPolicy.enforceSendAllowed(userId)
         val mailId = mailService.sendEmail(
             userId = userId,
             to = request.to,
@@ -69,12 +69,11 @@ class MailController(
     ): ResponseEntity<MailSendResponse> {
         val userId = UUID.fromString(jwt.subject)
         // A client error, not a 500: the configured mail service cannot carry attachments. The
-        // message names no setting — the caller cannot change the server's configuration.
+        // message names no setting — the caller cannot change the server's configuration. Checked
+        // before the service is called, so the refusal is not charged to the sender's quota.
         if (files.isNotEmpty() && !mailService.supportsAttachments) {
             throw IllegalArgumentException("Attachments cannot be sent by this application")
         }
-        mailSendPolicy.enforceSendAllowed(userId)
-        mailSendPolicy.validateAttachments(files)
         val attachments = files.map { file ->
             EmailAttachment(
                 filename = file.originalFilename ?: "attachment",
@@ -103,7 +102,7 @@ class MailController(
         @RequestParam(defaultValue = "false") unreadOnly: Boolean,
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<InboxPageResponse> {
-        val page = imapService.listInbox(offset, size.coerceIn(1, 100), unreadOnly)
+        val page = mailboxReader.listInbox(offset, size.coerceIn(1, 100), unreadOnly)
         return ResponseEntity.ok(InboxPageResponse.from(page))
     }
 
@@ -113,8 +112,11 @@ class MailController(
         @PathVariable messageNumber: Int,
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<EmailMessageResponse> {
-        val msg = imapService.getMessage(messageNumber)
-        return ResponseEntity.ok(EmailMessageResponse.from(msg))
+        val msg = mailboxReader.getMessage(messageNumber)
+        // Cleaned here as well as in ImapService: a consumer's MailboxReader may return the HTML of
+        // an outside sender as it came, and this endpoint must never pass it on uncleaned.
+        val clean = msg.copy(htmlBody = msg.htmlBody?.let(InboundHtmlSanitizer::sanitize))
+        return ResponseEntity.ok(EmailMessageResponse.from(clean))
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -123,7 +125,7 @@ class MailController(
         @PathVariable messageNumber: Int,
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<Void> {
-        imapService.markRead(messageNumber)
+        mailboxReader.markRead(messageNumber)
         return ResponseEntity.ok().build()
     }
 
@@ -133,7 +135,7 @@ class MailController(
         @PathVariable messageNumber: Int,
         @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt
     ): ResponseEntity<Void> {
-        imapService.markUnread(messageNumber)
+        mailboxReader.markUnread(messageNumber)
         return ResponseEntity.ok().build()
     }
 

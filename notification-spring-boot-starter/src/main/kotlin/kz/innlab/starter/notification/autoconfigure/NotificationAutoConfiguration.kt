@@ -3,8 +3,10 @@ package kz.innlab.starter.notification.autoconfigure
 import kz.innlab.starter.AuthAutoConfiguration
 import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import kz.innlab.starter.config.MailProperties
+import kz.innlab.starter.notification.controller.DeviceTokenController
 import kz.innlab.starter.notification.controller.MailController
-import kz.innlab.starter.notification.controller.NotificationController
+import kz.innlab.starter.notification.controller.NotificationPreferenceController
+import kz.innlab.starter.notification.controller.PushSendController
 import kz.innlab.starter.notification.controller.TopicAdminController
 import kz.innlab.starter.notification.config.DeviceTokenProperties
 import kz.innlab.starter.notification.config.FirebaseConfig
@@ -21,6 +23,7 @@ import kz.innlab.starter.notification.service.ImapService
 import kz.innlab.starter.notification.service.MailHistoryService
 import kz.innlab.starter.notification.service.MailSendPolicy
 import kz.innlab.starter.notification.service.MailService
+import kz.innlab.starter.notification.service.MailboxReader
 import kz.innlab.starter.notification.service.NotificationDispatcher
 import kz.innlab.starter.notification.service.NotificationPreferenceService
 import kz.innlab.starter.notification.service.NotificationService
@@ -118,8 +121,9 @@ class NotificationAutoConfiguration {
 
     // --- mail-facing services ---
 
+    /** The default [MailboxReader]; a consumer's own reader (Gmail API, Graph, …) replaces it. */
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(MailboxReader::class)
     fun imapService(mailProperties: MailProperties): ImapService = ImapService(mailProperties)
 
     @Bean
@@ -143,14 +147,25 @@ class NotificationAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun notificationController(
+    fun deviceTokenController(
         deviceTokenService: DeviceTokenService,
-        notificationService: NotificationService,
-        topicService: TopicService,
+        topicService: TopicService
+    ): DeviceTokenController = DeviceTokenController(deviceTokenService, topicService)
+
+    /**
+     * Push sending and history. Keeps the bean name `notificationController` of the controller it
+     * was split from (0.2.2), so a consumer's reference to that name still finds the send endpoints.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    fun notificationController(notificationService: NotificationService): PushSendController =
+        PushSendController(notificationService)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun notificationPreferenceController(
         notificationPreferenceService: NotificationPreferenceService
-    ): NotificationController = NotificationController(
-        deviceTokenService, notificationService, topicService, notificationPreferenceService
-    )
+    ): NotificationPreferenceController = NotificationPreferenceController(notificationPreferenceService)
 
     @Bean
     @ConditionalOnMissingBean
@@ -161,8 +176,7 @@ class NotificationAutoConfiguration {
     @ConditionalOnMissingBean
     fun mailController(
         mailService: MailService,
-        imapService: ImapService,
-        mailHistoryService: MailHistoryService,
-        mailSendPolicy: MailSendPolicy
-    ): MailController = MailController(mailService, imapService, mailHistoryService, mailSendPolicy)
+        mailboxReader: MailboxReader,
+        mailHistoryService: MailHistoryService
+    ): MailController = MailController(mailService, mailboxReader, mailHistoryService)
 }

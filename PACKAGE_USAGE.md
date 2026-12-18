@@ -122,8 +122,8 @@ class MyService(
 | **DeviceTokenService** | `register(userId, platform, fcmToken, deviceId)`, `deleteByDeviceId`, `deleteAllByUser`, `listByUser`, `cleanupStaleTokens` | |
 | **TopicService** | `createTopic/​deleteTopic/​validateTopicExists(name)`, `subscribe/​unsubscribe(token, topicName)` | |
 | **NotificationPreferenceService** | `isChannelEnabled(userId, channel)`, `getPreferences(userId)`, `updatePreferences(userId, updates)` | |
-| **MailService** (interface) | `send(to, subject, textBody?, htmlBody?, attachments)`; `sendEmail(userId, to, subject, …)` → `UUID` (tracked in `mail_history`) | See §6. |
-| **ImapService** | `listInbox(offset, size, unreadOnly)`, `getMessage(n)`, `markRead/​markUnread(n)` | Requires IMAP config. |
+| **MailService** (interface) | `send(to, subject, textBody?, htmlBody?, attachments)`; `sendEmail(userId, to, subject, …)` → `UUID` (tracked in `mail_history`) | See §6. `sendEmail` applies the per-user quota and attachment caps (`app.mail.limits.*`) itself. |
+| **MailboxReader** (interface) | `listInbox(offset, size, unreadOnly)`, `getMessage(n)`, `markRead/​markUnread(n)` | Default `ImapService` (bean `imapService`, requires IMAP config); declare your own bean to read through another API. |
 
 ---
 

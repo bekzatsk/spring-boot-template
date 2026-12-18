@@ -11,7 +11,8 @@ class SmtpMailService(
     mailHistoryRepository: MailHistoryRepository,
     afterCommitRunner: AfterCommitRunner,
     mailJobPublisher: MailJobPublisher,
+    mailSendPolicy: MailSendPolicy,
     verificationEmailMessages: VerificationEmailMessages = DefaultVerificationEmailMessages()
 ) : TrackedMailService(
-    smtpMailTransport, mailHistoryRepository, afterCommitRunner, verificationEmailMessages, mailJobPublisher
+    smtpMailTransport, mailHistoryRepository, afterCommitRunner, verificationEmailMessages, mailJobPublisher, mailSendPolicy
 )
