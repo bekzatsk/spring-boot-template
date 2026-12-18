@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.2.3
+## 0.2.4
+
+No changes yet.
+
+## 0.2.3 — 2026-12-18
 
 ### Added
 
