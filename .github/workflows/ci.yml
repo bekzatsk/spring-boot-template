@@ -69,17 +69,54 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # Both starters' classes and their runtime classpath, for the real Flyway beans below.
+      - name: Build the starters
+        run: |
+          set -euo pipefail
+          ./mvnw -B --no-transfer-progress -DskipTests package dependency:build-classpath \
+            -pl notification-spring-boot-starter -am \
+            -Dmdep.outputFile="$RUNNER_TEMP/classpath.txt" -Dmdep.includeScope=runtime
+          echo "MIGRATIONS_CP=notification-spring-boot-starter/target/classes:$(cat "$RUNNER_TEMP/classpath.txt")" >> "$GITHUB_ENV"
+
+      # Through AuthFlywayConfig.authFlyway and NotificationFlywayConfig.notificationFlyway
+      # themselves, core first, as the application context runs them: the core's migrations into
+      # auth, then notification's V1 moves the notification tables into their own schema.
       - name: Apply every migration in order
+        env:
+          PGPASSWORD: ci
+        run: java -cp "$MIGRATIONS_CP" scripts/ci/ApplyMigrations.java jdbc:postgresql://localhost:5432/ci postgres
+
+      - name: A second run of both Flyways changes nothing
+        env:
+          PGPASSWORD: ci
+        run: java -cp "$MIGRATIONS_CP" scripts/ci/ApplyMigrations.java jdbc:postgresql://localhost:5432/ci postgres --expect-up-to-date
+
+      - name: Fail unless the notification tables live in the notification schema only
         env:
           PGPASSWORD: ci
         run: |
           set -euo pipefail
-          psql -h localhost -U postgres -d ci -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA auth;'
-          for file in $(ls auth-spring-boot-starter/src/main/resources/db/migration-auth/V*.sql | sort -V); do
-            echo "==> $(basename "$file")"
-            psql -h localhost -U postgres -d ci -v ON_ERROR_STOP=1 \
-              -c 'SET search_path TO auth;' -f "$file"
-          done
+          wrong=$(psql -h localhost -U postgres -d ci -tAc "
+            WITH notification_tables(name) AS (VALUES
+              ('device_tokens'), ('notification_history'), ('notification_preferences'),
+              ('notification_topics'), ('mail_history'))
+            SELECT COALESCE(string_agg(n.name, ', '), '')
+            FROM notification_tables n
+            WHERE NOT EXISTS (SELECT 1 FROM information_schema.tables t
+                              WHERE t.table_schema = 'notification' AND t.table_name = n.name)
+               OR EXISTS (SELECT 1 FROM information_schema.tables t
+                          WHERE t.table_schema = 'auth' AND t.table_name = n.name)")
+          if [ -n "$wrong" ]; then
+            echo "Notification tables missing from schema notification or left in auth: $wrong"
+            exit 1
+          fi
+          echo "All notification tables are in schema notification, none in auth."
 
       - name: Fail if an entity table lost its version column
         env:
@@ -89,16 +126,17 @@ jobs:
         run: |
           set -euo pipefail
           missing=$(psql -h localhost -U postgres -d ci -tAc "
-            WITH entity_tables(name) AS (VALUES
-              ('users'), ('refresh_tokens'), ('verification_codes'),
-              ('telegram_auth_sessions'), ('device_tokens'), ('notification_history'),
-              ('notification_preferences'), ('notification_topics'), ('mail_history'),
-              ('admin_audit_log'), ('roles'))
-            SELECT COALESCE(string_agg(e.name, ', '), '')
+            WITH entity_tables(schema_name, name) AS (VALUES
+              ('auth', 'users'), ('auth', 'refresh_tokens'), ('auth', 'verification_codes'),
+              ('auth', 'telegram_auth_sessions'), ('auth', 'admin_audit_log'), ('auth', 'roles'),
+              ('notification', 'device_tokens'), ('notification', 'notification_history'),
+              ('notification', 'notification_preferences'), ('notification', 'notification_topics'),
+              ('notification', 'mail_history'))
+            SELECT COALESCE(string_agg(e.schema_name || '.' || e.name, ', '), '')
             FROM entity_tables e
             WHERE NOT EXISTS (
               SELECT 1 FROM information_schema.columns c
-              WHERE c.table_schema = 'auth' AND c.table_name = e.name
+              WHERE c.table_schema = e.schema_name AND c.table_name = e.name
                 AND c.column_name = 'version'
             )")
           if [ -n "$missing" ]; then
