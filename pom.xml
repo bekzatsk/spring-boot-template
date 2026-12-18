@@ -155,7 +155,7 @@
 			<dependency>
 				<groupId>com.icegreen</groupId>
 				<artifactId>greenmail-spring</artifactId>
-				<version>2.1.15</version>
+				<version>2.1.18</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
