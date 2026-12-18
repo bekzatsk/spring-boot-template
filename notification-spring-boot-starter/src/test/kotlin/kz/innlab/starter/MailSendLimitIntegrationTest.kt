@@ -5,11 +5,15 @@ import com.icegreen.greenmail.util.ServerSetupTest
 import kz.innlab.starter.authentication.repository.RefreshTokenRepository
 import kz.innlab.starter.authentication.service.TokenService
 import kz.innlab.starter.notification.repository.MailHistoryRepository
+import kz.innlab.starter.notification.service.EmailAttachment
+import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.PushService
 import kz.innlab.starter.user.model.AuthProvider
 import kz.innlab.starter.user.model.Role
 import kz.innlab.starter.user.model.User
 import kz.innlab.starter.user.repository.UserRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -26,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.UUID
 
 /**
  * Verifies the abuse controls on the authenticated mail-send endpoints:
@@ -85,7 +90,12 @@ class MailSendLimitIntegrationTest {
     @Autowired
     private lateinit var tokenService: TokenService
 
+    @Autowired
+    private lateinit var mailService: MailService
+
     private lateinit var accessToken: String
+
+    private lateinit var userId: UUID
 
     @BeforeEach
     fun setUp() {
@@ -98,6 +108,7 @@ class MailSendLimitIntegrationTest {
         val user = userRepository.save(
             User(email = "sender@example.com").also { it.providers.add(AuthProvider.LOCAL) }
         )
+        userId = user.id
         accessToken = tokenService.generateAccessToken(user.id, setOf(Role.USER, Role.ADMIN))
     }
 
@@ -154,5 +165,35 @@ class MailSendLimitIntegrationTest {
                 .header("Authorization", "Bearer $accessToken")
         )
             .andExpect(status().isBadRequest)
+    }
+
+    // Rows of this test's user only: a dispatch still running from an earlier test may write its
+    // row back after the bulk delete in setUp.
+    private fun historyOfUser() = mailHistoryRepository.countByUserIdAndCreatedAtAfter(userId, java.time.Instant.EPOCH)
+
+    @Test
+    fun `the hourly quota holds for a direct call to the mail service`() {
+        // per-user-per-hour = 2; no HTTP request, so no controller to enforce it
+        mailService.sendEmail(userId = userId, to = "recipient@example.com", subject = "S", textBody = "B")
+        mailService.sendEmail(userId = userId, to = "recipient@example.com", subject = "S", textBody = "B")
+
+        assertThatThrownBy {
+            mailService.sendEmail(userId = userId, to = "recipient@example.com", subject = "S", textBody = "B")
+        }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(historyOfUser()).isEqualTo(2)
+    }
+
+    @Test
+    fun `attachment caps hold for a direct call to the mail service`() {
+        // max-attachment-bytes = 64
+        val oversized = EmailAttachment("big.txt", "text/plain", ByteArray(128) { 'a'.code.toByte() })
+
+        assertThatThrownBy {
+            mailService.sendEmail(
+                userId = userId, to = "recipient@example.com", subject = "S", textBody = "B",
+                attachments = listOf(oversized)
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(historyOfUser()).isZero()
     }
 }

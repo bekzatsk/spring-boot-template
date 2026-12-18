@@ -17,14 +17,19 @@ import java.util.UUID
  * only in the transport they pass here.
  *
  * A message the transport cannot carry (attachments over the external service) is refused with
- * [UnsupportedOperationException] on the caller's thread, before anything is saved or sent.
+ * [UnsupportedOperationException] on the caller's thread, before anything is saved or sent and
+ * before the sender's quota is looked at. Then [sendEmail] applies the [MailSendPolicy] — the
+ * per-user hourly quota ([IllegalStateException]) and the attachment caps
+ * ([IllegalArgumentException]) — here rather than in the controller, so a direct call cannot skip
+ * them.
  */
 abstract class TrackedMailService(
     private val mailTransport: MailTransport,
     private val mailHistoryRepository: MailHistoryRepository,
     private val afterCommitRunner: AfterCommitRunner,
     private val verificationEmailMessages: VerificationEmailMessages,
-    private val mailJobPublisher: MailJobPublisher
+    private val mailJobPublisher: MailJobPublisher,
+    private val mailSendPolicy: MailSendPolicy
 ) : MailService, EmailService {
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -52,6 +57,8 @@ abstract class TrackedMailService(
         attachments: List<EmailAttachment>
     ): UUID {
         requireCarried(attachments)
+        mailSendPolicy.enforceSendAllowed(userId)
+        mailSendPolicy.validateAttachments(attachments)
         val history = MailHistory(userId, to, subject)
         history.textBody = textBody
         history.htmlBody = htmlBody

@@ -11,6 +11,7 @@ import kz.innlab.starter.notification.service.MailTransport
 import kz.innlab.starter.notification.service.SmtpMailTransport
 import kz.innlab.starter.notification.service.AsyncMailJobPublisher
 import kz.innlab.starter.notification.service.MailJobPublisher
+import kz.innlab.starter.notification.service.MailSendPolicy
 import kz.innlab.starter.notification.service.MailService
 import kz.innlab.starter.notification.service.SmtpMailService
 import kz.innlab.starter.shared.transaction.AfterCommitRunner
@@ -83,9 +84,11 @@ class MailConfig {
         mailHistoryRepository: MailHistoryRepository,
         afterCommitRunner: AfterCommitRunner,
         verificationEmailMessages: VerificationEmailMessages,
-        mailJobPublisher: MailJobPublisher
+        mailJobPublisher: MailJobPublisher,
+        mailSendPolicy: MailSendPolicy
     ): ExternalMailService = ExternalMailService(
-        externalMailTransport, mailHistoryRepository, afterCommitRunner, mailJobPublisher, verificationEmailMessages
+        externalMailTransport, mailHistoryRepository, afterCommitRunner, mailJobPublisher, mailSendPolicy,
+        verificationEmailMessages
     )
 
     @Bean
@@ -97,9 +100,11 @@ class MailConfig {
         mailHistoryRepository: MailHistoryRepository,
         afterCommitRunner: AfterCommitRunner,
         verificationEmailMessages: VerificationEmailMessages,
-        mailJobPublisher: MailJobPublisher
+        mailJobPublisher: MailJobPublisher,
+        mailSendPolicy: MailSendPolicy
     ): SmtpMailService = SmtpMailService(
-        smtpMailTransport, mailHistoryRepository, afterCommitRunner, mailJobPublisher, verificationEmailMessages
+        smtpMailTransport, mailHistoryRepository, afterCommitRunner, mailJobPublisher, mailSendPolicy,
+        verificationEmailMessages
     )
 
     // --- Fallback (console logging) ---

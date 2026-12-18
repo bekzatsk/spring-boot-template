@@ -3,14 +3,17 @@ package kz.innlab.starter.notification.service
 import kz.innlab.starter.config.MailProperties
 import kz.innlab.starter.notification.repository.MailHistoryRepository
 import org.springframework.stereotype.Component
-import org.springframework.web.multipart.MultipartFile
 import java.time.Instant
 import java.util.UUID
 
 /**
- * Abuse controls for the authenticated mail-send endpoints. The endpoints let a user send mail
- * from the application's own domain, so without a per-user quota and attachment caps a single
- * account can burn the sending reputation or push arbitrarily large payloads through SMTP.
+ * Abuse controls on tracked mail. The mail API lets a user send mail from the application's own
+ * domain, so without a per-user quota and attachment caps a single account can burn the sending
+ * reputation or push arbitrarily large payloads through SMTP.
+ *
+ * Applied by [TrackedMailService.sendEmail], not by the controller, so a call that does not come
+ * through HTTP is held to the same limits. Works on [EmailAttachment], never on a web type: the
+ * controller converts multipart files before calling the service.
  */
 @Component
 class MailSendPolicy(
@@ -29,19 +32,20 @@ class MailSendPolicy(
         }
     }
 
-    fun validateAttachments(files: List<MultipartFile>) {
+    fun validateAttachments(attachments: List<EmailAttachment>) {
         val limits = mailProperties.limits
-        if (files.size > limits.maxAttachments) {
+        if (attachments.size > limits.maxAttachments) {
             throw IllegalArgumentException("Too many attachments (max ${limits.maxAttachments})")
         }
         var total = 0L
-        files.forEach { file ->
-            if (file.size > limits.maxAttachmentBytes) {
+        attachments.forEach { attachment ->
+            val size = attachment.bytes.size.toLong()
+            if (size > limits.maxAttachmentBytes) {
                 throw IllegalArgumentException(
-                    "Attachment '${file.originalFilename}' exceeds ${limits.maxAttachmentBytes} bytes"
+                    "Attachment '${attachment.filename}' exceeds ${limits.maxAttachmentBytes} bytes"
                 )
             }
-            total += file.size
+            total += size
         }
         if (total > limits.maxTotalAttachmentBytes) {
             throw IllegalArgumentException("Attachments exceed ${limits.maxTotalAttachmentBytes} bytes in total")

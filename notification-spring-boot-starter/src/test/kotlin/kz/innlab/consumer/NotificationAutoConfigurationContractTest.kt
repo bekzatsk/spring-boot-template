@@ -5,8 +5,10 @@ import kz.innlab.starter.authentication.service.ConsoleEmailService
 import kz.innlab.starter.authentication.service.EmailService
 import kz.innlab.starter.autoconfigure.CoreDefaultsAutoConfiguration
 import kz.innlab.starter.notification.autoconfigure.NotificationAutoConfiguration
+import kz.innlab.starter.notification.controller.DeviceTokenController
 import kz.innlab.starter.notification.controller.MailController
-import kz.innlab.starter.notification.controller.NotificationController
+import kz.innlab.starter.notification.controller.NotificationPreferenceController
+import kz.innlab.starter.notification.controller.PushSendController
 import kz.innlab.starter.notification.controller.TopicAdminController
 import kz.innlab.starter.notification.repository.DeviceTokenRepository
 import kz.innlab.starter.notification.repository.MailHistoryRepository
@@ -20,6 +22,7 @@ import kz.innlab.starter.notification.service.ImapService
 import kz.innlab.starter.notification.service.MailHistoryService
 import kz.innlab.starter.notification.service.MailSendPolicy
 import kz.innlab.starter.notification.service.MailService
+import kz.innlab.starter.notification.service.MailboxReader
 import kz.innlab.starter.notification.service.NotificationDispatcher
 import kz.innlab.starter.notification.service.PushJobPublisher
 import kz.innlab.starter.notification.service.NotificationPreferenceService
@@ -53,12 +56,33 @@ class NotificationAutoConfigurationContractTest {
         NotificationService::class,
         TopicService::class,
         MailController::class,
-        NotificationController::class,
+        DeviceTokenController::class,
+        NotificationPreferenceController::class,
         TopicAdminController::class,
         NotificationAuthorizationRules::class
     )
 
     private fun conventionalName(type: KClass<*>) = Introspector.decapitalize(type.java.simpleName)
+
+    /**
+     * The push-send controller was split out of `NotificationController` in 0.2.2 and kept that
+     * controller's bean name rather than taking its conventional one.
+     */
+    @Test
+    fun `push sending keeps the bean name of the controller it was split from`() {
+        consumerContextRunner().run { context ->
+            assertThat(context.getBean("notificationController")).isInstanceOf(PushSendController::class.java)
+            assertThat(context.getBeanNamesForType(PushSendController::class.java)).containsExactly("notificationController")
+        }
+    }
+
+    /** The inbox is read through the [MailboxReader] port; `imapService` is its default. */
+    @Test
+    fun `the mailbox reader port resolves to the imap default`() {
+        consumerContextRunner().run { context ->
+            assertThat(context.getBeanNamesForType(MailboxReader::class.java)).containsExactly("imapService")
+        }
+    }
 
     @Test
     fun `every notification bean is registered under its conventional name`() {
@@ -97,6 +121,7 @@ class NotificationAutoConfigurationContractTest {
     fun `every replaceable service port resolves to exactly one implementation`() {
         val ports = listOf(
             MailService::class,
+            MailboxReader::class,
             PushService::class,
             EmailService::class,
             DeviceRegistrationRevoker::class

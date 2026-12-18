@@ -141,3 +141,38 @@ class NotificationJobPublisherOverrideTest {
             }
     }
 }
+
+/** The inbox port: a consumer's reader replaces the IMAP default, and the mail API reads through it. */
+class MailboxReaderOverrideTest {
+
+    private class ConsumerMailboxReader : kz.innlab.starter.notification.service.MailboxReader {
+        override fun listInbox(offset: Int, size: Int, unreadOnly: Boolean) =
+            kz.innlab.starter.notification.service.InboxPage(emptyList(), 42, offset, size)
+        override fun getMessage(messageNumber: Int) = throw UnsupportedOperationException()
+        override fun markRead(messageNumber: Int) = Unit
+        override fun markUnread(messageNumber: Int) = Unit
+    }
+
+    @Test
+    fun `a consumer mailbox reader replaces the imap default and serves the inbox endpoint`() {
+        val reader = ConsumerMailboxReader()
+        consumerContextRunner()
+            .withBean("graphMailboxReader", kz.innlab.starter.notification.service.MailboxReader::class.java, { reader })
+            .run { context ->
+                assertThat(context).hasSingleBean(kz.innlab.starter.notification.service.MailboxReader::class.java)
+                assertThat(context).doesNotHaveBean(kz.innlab.starter.notification.service.ImapService::class.java)
+
+                val controller = context.getBean(kz.innlab.starter.notification.controller.MailController::class.java)
+                val jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none")
+                    .subject(java.util.UUID.randomUUID().toString()).build()
+                // The handler is @PreAuthorize(ADMIN): call it as an admin.
+                org.springframework.security.core.context.SecurityContextHolder.getContext().authentication =
+                    org.springframework.security.authentication.TestingAuthenticationToken("admin", null, "ROLE_ADMIN")
+                try {
+                    assertThat(controller.listInbox(0, 20, false, jwt).body!!.total).isEqualTo(42)
+                } finally {
+                    org.springframework.security.core.context.SecurityContextHolder.clearContext()
+                }
+            }
+    }
+}
