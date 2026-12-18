@@ -192,7 +192,8 @@ those beans by hand. A patch release, not a minor one, by the owner's decision: 
   channel without a row lives only in `NotificationPreferenceService`.
 - The mail-send quota and attachment caps (`MailSendPolicy`, `app.mail.limits.*`) are applied by
   the tracked mail service (`TrackedMailService.sendEmail`, i.e. `SmtpMailService` and
-  `ExternalMailService`), not by `MailController`: a call to `MailService.sendEmail` that does not
+  `ExternalMailService`) and by the built-in `ConsoleMailService` (now built with the
+  `MailSendPolicy` bean), not by `MailController`: a call to `MailService.sendEmail` that does not
   come through HTTP is held to them too. The HTTP answers are unchanged (409 over the quota, 400
   over an attachment cap), and attachments the service cannot carry are still refused with 400
   before the quota is looked at, without being charged to it. A consumer's own `MailService`
