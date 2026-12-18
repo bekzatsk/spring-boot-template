@@ -187,7 +187,7 @@ After the release (step 6), the PR that raises `revision` moves the version refs
 `INSTALL_INSTRUCTION.md`, `PACKAGE_USAGE.md` and `MAIL_API_README.md` (dependency snippets of both
 artifacts) to the released version and dates its `CHANGELOG.md` heading:
 ```bash
-grep -rnF '0.2.0' README.md INSTALL_INSTRUCTION.md PACKAGE_USAGE.md MAIL_API_README.md   # the previous version: update the snippets, not the history
+grep -rnF '0.2.2' README.md INSTALL_INSTRUCTION.md PACKAGE_USAGE.md MAIL_API_README.md   # the previous version: update the snippets, not the history
 ```
 
 To see exactly what would be published without sending anything, stage the bundle locally. An

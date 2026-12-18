@@ -8,34 +8,34 @@ Reference for consuming the starters from another Spring Boot project: how beans
 
 ## 1. How beans reach your project
 
-Two artifacts, one version (`0.2.0`):
+Two artifacts, one version (`0.2.2`):
 
 ```xml
 <dependency>
   <groupId>kz.innlab</groupId>
   <artifactId>auth-spring-boot-starter</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.2</version>
 </dependency>
 <!-- Only for push, topics, preferences, notification history or the mail API / IMAP inbox -->
 <dependency>
   <groupId>kz.innlab</groupId>
   <artifactId>notification-spring-boot-starter</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.2</version>
 </dependency>
 ```
 
 Gradle (Kotlin DSL):
 
 ```kotlin
-implementation("kz.innlab:auth-spring-boot-starter:0.2.0")
-implementation("kz.innlab:notification-spring-boot-starter:0.2.0") // only for push / mail API
+implementation("kz.innlab:auth-spring-boot-starter:0.2.2")
+implementation("kz.innlab:notification-spring-boot-starter:0.2.2") // only for push / mail API
 ```
 
 Gradle (Groovy DSL):
 
 ```groovy
-implementation 'kz.innlab:auth-spring-boot-starter:0.2.0'
-implementation 'kz.innlab:notification-spring-boot-starter:0.2.0' // only for push / mail API
+implementation 'kz.innlab:auth-spring-boot-starter:0.2.2'
+implementation 'kz.innlab:notification-spring-boot-starter:0.2.2' // only for push / mail API
 ```
 
 | Artifact | Auto-configuration (`META-INF/spring/…AutoConfiguration.imports`) | Packages |
